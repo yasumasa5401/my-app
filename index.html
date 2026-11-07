@@ -1,52 +1,2514 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>テストアプリ</title>
-<style>
-:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#24344b;background:#f3f6fb;line-height:1.8}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{width:min(100% - 32px,760px);margin:32px auto 60px}h1{font-size:clamp(26px,6vw,36px);line-height:1.4}h2{font-size:21px;margin:0 0 18px}p{margin:10px 0}button,input{font:inherit}button{cursor:pointer;border:1px solid #c5d4e7;border-radius:12px;padding:12px 20px;background:#fff;color:#214d84;min-height:48px;font-weight:700}button:hover:not(:disabled){background:#eaf2ff}button:disabled{opacity:.6;cursor:wait}button:focus-visible,input:focus-visible{outline:3px solid #2774d9;outline-offset:3px}.primary{width:100%;background:#2365b5;color:white;border:0;padding:18px 20px;font-size:19px}.primary:hover:not(:disabled){background:#174f94}.panel{background:white;padding:clamp(20px,5vw,32px);border:1px solid #e0e8f3;border-radius:20px;margin:20px 0;box-shadow:0 5px 20px #1f477008}.intro{text-align:center;padding:32px 0}.eyebrow{font-weight:700;color:#2365b5;letter-spacing:.1em}.muted,.notice{font-size:14px;color:#52627a}.steps{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:0;list-style:none}.steps li{background:#eaf2ff;border-radius:30px;padding:8px 16px}.actions{display:flex;gap:12px;flex-wrap:wrap}.actions button{flex:1;min-width:180px}input[type=text]{width:100%;padding:14px;border:1px solid #a6b6cc;border-radius:10px;margin:12px 0;font-size:16px}label{font-weight:600}.step{display:inline-grid;place-items:center;width:32px;height:32px;background:#e8f1ff;border-radius:50%;color:#2365b5;margin-right:10px}#preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:16px}.photo-card{min-width:0}.photo-card img{width:100%;height:160px;object-fit:contain;border-radius:10px;background:#f3f6fb}.photo-card button{width:100%;font-size:13px;padding:6px}#photoMessage{color:#aa2835}#question{overflow-wrap:anywhere;scroll-margin-top:20px}#question:empty{display:none}#loading{text-align:center;padding:20px;background:#edf4ff;border-radius:12px;margin-top:16px}.spinner{display:inline-block;width:26px;height:26px;border:3px solid #c5d8f3;border-top-color:#2365b5;border-radius:50%;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.spinner{animation:none}}.notice{padding:16px;border-left:3px solid #c1cfe0}#elapsed{font-variant-numeric:tabular-nums}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7fbfd">
+  <title>まなびのじかん</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #423b42;
+      background: #f7fbfd;
+      line-height: 1.75;
+      --ink: #423b42;
+      --muted: #807474;
+      --rose: #ea6c8e;
+      --rose-dark: #e33f6b;
+      --rose-soft: #edf6fc;
+      --lavender: #e4f1fa;
+      --cream: #f9fcfe;
+      --border: #d5e9f7;
+      --shadow: 0 14px 38px rgba(87, 66, 88, .07)
+    }
+    * {
+      box-sizing: border-box
+    }
+    [hidden] {
+      display: none !important
+    }
+    body {
+      margin: 0
+    }
+    main {
+      width: min(100% - 32px, 760px);
+      margin: 24px auto 58px
+    }
+    h1 {
+      font-size: clamp(28px, 7vw, 44px);
+      line-height: 1.35;
+      letter-spacing: .025em
+    }
+    h2 {
+      font-size: 21px;
+      margin: 0 0 18px
+    }
+    p {
+      margin: 10px 0
+    }
+    button,
+    input {
+      font: inherit
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #ee87a2;
+      border-radius: 14px;
+      padding: 12px 20px;
+      background: #fff;
+      color: #3367a3;
+      min-height: 48px;
+      font-weight: 700;
+      transition: background .18s, transform .18s
+    }
+    button:hover:not(:disabled) {
+      background: #f0f7fc;
+      transform: translateY(-1px)
+    }
+    button:disabled {
+      opacity: .6;
+      cursor: wait
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #3367a3;
+      outline-offset: 3px
+    }
+    .primary {
+      width: 100%;
+      background: var(--rose);
+      color: white;
+      border: 0;
+      padding: 18px 20px;
+      font-size: 19px;
+      box-shadow: 0 7px 20px #e48d7232
+    }
+    .primary:hover:not(:disabled) {
+      background: var(--rose-dark)
+    }
+    .panel {
+      background: #fff;
+      padding: clamp(20px, 5vw, 32px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      margin: 20px 0;
+      box-shadow: var(--shadow)
+    }
+    .intro {
+      text-align: center;
+      position: relative;
+      isolation: isolate;
+      padding: 30px 0 8px
+    }
+    .intro:before {
+      content: "";
+      position: absolute;
+      inset: 20px 0 auto;
+      min-height: 350px;
+      background: radial-gradient(ellipse at 18% 22%, #ddedf8 0, transparent 48%), radial-gradient(ellipse at 87% 65%, #ddedf8 0, transparent 48%);
+      z-index: -1;
+      pointer-events: none
+    }
+    .brand {
+      font-size: 13px;
+      font-weight: 750;
+      letter-spacing: .15em;
+      color: var(--rose-dark)
+    }
+    .hero-mark {
+      width: 88px;
+      height: 88px;
+      margin: 17px auto 8px;
+      display: grid;
+      place-items: center;
+      border-radius: 28px;
+      background: linear-gradient(145deg, #fff, #d8eaf7);
+      border: 1px solid #ee87a2;
+      box-shadow: 0 12px 30px #e48d7218;
+      font-size: 47px
+    }
+    .hero-title {
+      margin: 8px 0
+    }
+    .hero-lead {
+      font-size: clamp(16px, 3.8vw, 19px);
+      line-height: 1.9;
+      color: #2d5a8f
+    }
+    .hero-lead strong {
+      color: #e33f6b
+    }
+    .eyebrow {
+      font-weight: 700;
+      color: var(--rose-dark);
+      letter-spacing: .1em
+    }
+    .muted,
+    .notice {
+      font-size: 14px;
+      color: var(--muted)
+    }
+    .steps {
+      display: flex;
+      justify-content: center;
+      gap: 9px;
+      flex-wrap: wrap;
+      padding: 0;
+      list-style: none;
+      margin: 22px auto
+    }
+    .steps li {
+      background: #f9fcfe;
+      border: 1px solid #d0e6f6;
+      border-radius: 30px;
+      padding: 7px 15px;
+      color: #3367a3;
+      font-size: 14px;
+      font-weight: 650
+    }
+    .intro .panel {
+      max-width: 610px;
+      margin: 24px auto 15px;
+      padding: clamp(24px, 6vw, 38px)
+    }
+    .intro .panel p {
+      margin: 0 0 22px
+    }
+    .intro .footer-motto {
+      font-size: 14px;
+      color: #3367a3;
+      margin: 20px 0
+    }
+    .actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap
+    }
+    .actions button {
+      flex: 1;
+      min-width: 180px
+    }
+    input[type=text] {
+      width: 100%;
+      padding: 14px;
+      border: 1px solid #ee87a2;
+      border-radius: 12px;
+      margin: 12px 0;
+      font-size: 16px;
+      background: #fff
+    }
+    label {
+      font-weight: 600
+    }
+    .step {
+      display: inline-grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      background: var(--rose-soft);
+      border-radius: 50%;
+      color: var(--rose-dark);
+      margin-right: 10px
+    }
+    #builder>h1 {
+      font-size: clamp(26px, 6vw, 36px)
+    }
+    #preview {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 12px;
+      margin-top: 16px
+    }
+    .photo-card {
+      min-width: 0
+    }
+    .photo-card img {
+      width: 100%;
+      height: 160px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #f7fbfd
+    }
+    .photo-card button {
+      width: 100%;
+      font-size: 13px;
+      padding: 6px
+    }
+    #photoMessage {
+      color: #3265a0
+    }
+    #question {
+      overflow-wrap: anywhere;
+      scroll-margin-top: 20px
+    }
+    #question:empty {
+      display: none
+    }
+    #loading {
+      text-align: center;
+      padding: 20px;
+      background: #edf6fc;
+      border-radius: 12px;
+      margin-top: 16px
+    }
+    .spinner {
+      display: inline-block;
+      width: 26px;
+      height: 26px;
+      border: 3px solid #ee87a2;
+      border-top-color: var(--rose);
+      border-radius: 50%;
+      animation: spin 1s linear infinite
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      .spinner {
+        animation: none
+      }
+      button {
+        transition: none
+      }
+    }
+    .notice {
+      padding: 16px;
+      border-left: 3px solid #ed84a0;
+      background: #f9fcfe;
+      border-radius: 0 9px 9px 0
+    }
+    #elapsed {
+      font-variant-numeric: tabular-nums
+    }
+    #goHome {
+      margin-top: 14px
+    }
+    .mode-picker {
+      margin-top: 24px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--cream);
+    }
+    .mode-picker label {
+      display: block;
+      margin-bottom: 10px;
+    }
+    .mode-picker select {
+      display: block;
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border: 1px solid #ee87a2;
+      border-radius: 12px;
+      background: white;
+      color: var(--ink);
+      font: inherit;
+    }
+    .mode-picker select:focus-visible {
+      outline: 3px solid #3367a3;
+      outline-offset: 3px;
+    }
+    /* 2026-11-03: ホーム画面。既存の問題作成部分は変更しない */
+    :root {
+      --page: #f9fcfe;
+      --peach: #e3f0fa;
+      --coral: #eb7091;
+      --coral-deep: #e54a74;
+      --berry: #4b2939;
+      --line: #f0e0e4;
+      --soft: #f8fbfe
+    }
+    body {
+      background: radial-gradient(circle at 12% 6%, #f3f9fd, transparent 40%), var(--page);
+      color: var(--berry)
+    }
+    main {
+      width: min(calc(100% - 28px), 760px);
+      margin: 0 auto 110px
+    }
+    .dash {
+      padding: 23px 0 4px
+    }
+    .dash-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px
+    }
+    .brandline {
+      display: flex;
+      gap: 10px;
+      align-items: center
+    }
+    .bunny-logo {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      font-size: 35px;
+      border-radius: 18px;
+      background: #f8fbfe;
+      border: 1px solid #ddedf8
+    }
+    .brandname {
+      font-size: clamp(19px, 5.5vw, 26px);
+      font-weight: 850;
+      line-height: 1.2;
+      letter-spacing: .02em
+    }
+    .tagline {
+      font-size: 12px;
+      color: #806979;
+      margin-top: 3px
+    }
+    .settings-btn {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      border-radius: 100px;
+      padding: 9px 13px;
+      min-height: 43px;
+      background: #fff;
+      border-color: #f0dce1;
+      color: var(--berry);
+      font-size: 13px;
+      white-space: nowrap
+    }
+    .settings-btn span {
+      font-size: 20px;
+      color: #e9678a
+    }
+    .hero-dash {
+      position: relative;
+      overflow: hidden;
+      padding: 30px 24px 25px;
+      border-radius: 32px;
+      background: linear-gradient(125deg, #edf5fb, #e1eff9 77%, #e6f2fa);
+      box-shadow: 0 15px 30px #e99a9329;
+      border: 1px solid #ddedf8;
+      margin: 17px 0 24px
+    }
+    .hero-dash:before {
+      content: "";
+      position: absolute;
+      right: -48px;
+      top: -80px;
+      width: 230px;
+      height: 230px;
+      border-radius: 50%;
+      background: #fff7f569
+    }
+    .hero-pencil {
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      border-radius: 23px;
+      border: 2px solid #fff;
+      box-shadow: 0 8px 19px #dd8b832c;
+      background: #e3f0fa;
+      font-size: 39px;
+      margin-bottom: 15px;
+      position: relative
+    }
+    .hero-dash h1 {
+      position: relative;
+      margin: 0 0 5px;
+      font-size: clamp(27px, 7.2vw, 42px);
+      line-height: 1.35;
+      font-weight: 850;
+      letter-spacing: .02em
+    }
+    .hero-dash p {
+      position: relative;
+      margin: 0 0 23px;
+      font-size: clamp(13px, 3.4vw, 16px);
+      color: #30619a
+    }
+    .hero-cta {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 72px;
+      width: 100%;
+      border: 2px solid #f9fcfe;
+      border-radius: 999px;
+      color: white;
+      font-size: clamp(17px, 5vw, 23px);
+      font-weight: 850;
+      background: linear-gradient(135deg, #ee87a2, #ea6d8f 75%, #e7577e);
+      box-shadow: 0 11px 21px #db746966;
+      transition: transform .22s ease, box-shadow .22s ease
+    }
+    .hero-cta:hover:not(:disabled) {
+      background: linear-gradient(135deg, #ee85a2, #e85f84);
+      transform: translateY(-2px);
+      box-shadow: 0 14px 24px #db746980
+    }
+    .hero-cta:active {
+      transform: scale(.985)
+    }
+    .hero-cta .round-plus {
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      width: 37px;
+      height: 37px;
+      background: #fff;
+      color: #e96287;
+      font-size: 27px;
+      line-height: 1;
+      box-shadow: 0 3px 8px #b85a5244
+    }
+    .dash-section {
+      margin: 0 0 23px
+    }
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 11px
+    }
+    .section-heading h2 {
+      font-size: 19px;
+      margin: 0;
+      color: var(--berry);
+      letter-spacing: .01em
+    }
+    .heading-icon {
+      font-size: 20px;
+      color: #df7894
+    }
+    .period-switch {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 3px;
+      padding: 4px;
+      border-radius: 50px;
+      background: #fff;
+      border: 1px solid #dcecf8;
+      box-shadow: 0 4px 14px #7f526a0a;
+      max-width: 360px
+    }
+    .period-switch button {
+      min-height: 40px;
+      border: 0;
+      background: transparent;
+      color: #66505d;
+      padding: 7px 4px;
+      border-radius: 50px;
+      font-size: 14px;
+      font-weight: 750;
+      transition: background .18s, color .18s, transform .18s
+    }
+    .period-switch button[aria-pressed="true"] {
+      background: linear-gradient(135deg, #ee87a2, #df7893);
+      color: white;
+      box-shadow: 0 3px 8px #d8788b44
+    }
+    .period-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0 11px
+    }
+    .period-controls button {
+      min-height: 38px;
+      padding: 5px 13px;
+      border-radius: 100px;
+      font-size: 13px
+    }
+    .period-controls button:disabled {
+      opacity: .4
+    }
+    .period-name {
+      font-size: 14px;
+      color: #795767;
+      font-weight: 750
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px
+    }
+    .metric {
+      background: #fff;
+      border: 1px solid #d9ebf8;
+      border-radius: 23px;
+      padding: 19px 14px;
+      box-shadow: 0 8px 18px #af62700c;
+      min-width: 0
+    }
+    .metric-label {
+      font-size: 12px;
+      color: #826877;
+      font-weight: 700
+    }
+    .metric-value {
+      font-size: clamp(24px, 7vw, 34px);
+      font-weight: 850;
+      line-height: 1.3;
+      color: var(--berry);
+      margin-top: 5px
+    }
+    .metric-value small {
+      font-size: 14px;
+      font-weight: 700
+    }
+    .metric-note {
+      font-size: 11px;
+      color: #a08591
+    }
+    .unit-section {
+      background: #fff;
+      border: 1px solid #e0eff9;
+      border-radius: 27px;
+      padding: 18px 15px;
+      box-shadow: 0 11px 27px #aa6d7610;
+      margin-bottom: 15px
+    }
+    .unit-list {
+      display: grid;
+      gap: 10px
+    }
+    .unit-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      border: 1px solid #e0eff9;
+      border-radius: 15px;
+      padding: 10px 12px;
+      background: #f9fcfe
+    }
+    .unit-title {
+      font-size: 14px;
+      font-weight: 750;
+      min-width: 0;
+      overflow-wrap: anywhere
+    }
+    .unit-info {
+      font-size: 13px;
+      color: #d46d86;
+      font-weight: 800;
+      white-space: nowrap
+    }
+    .progress-track {
+      height: 7px;
+      border-radius: 99px;
+      background: #f5e8ed;
+      overflow: hidden;
+      margin-top: 7px
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #ee87a2, #de77a0);
+      border-radius: inherit
+    }
+    .empty-record {
+      color: #88757e;
+      font-size: 13px;
+      padding: 10px 2px;
+      line-height: 1.8
+    }
+    .footer-tabs {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      background: #fffcfbee;
+      border-top: 1px solid #dfeef9;
+      backdrop-filter: blur(16px);
+      z-index: 30;
+      padding: 8px max(12px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom));
+      display: flex;
+      justify-content: center;
+      gap: 4px
+    }
+    .footer-tabs button {
+      flex: 1;
+      max-width: 165px;
+      background: transparent;
+      border: 0;
+      border-radius: 18px;
+      min-height: 57px;
+      padding: 5px 3px;
+      color: #8e7881;
+      font-size: 11px;
+      display: grid;
+      gap: 0;
+      justify-items: center;
+      align-content: center;
+      transition: color .2s, transform .2s, background .2s
+    }
+    .footer-tabs button .navicon {
+      font-size: 24px;
+      line-height: 1.25
+    }
+    .footer-tabs button[aria-current="page"] {
+      background: #f3f9fd;
+      color: #e96488
+    }
+    .footer-tabs button:active {
+      transform: scale(.96)
+    }
+    #settingsPanel {
+      max-width: 520px;
+      margin: 20px auto
+    }
+    .settings-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center
+    }
+    .settings-top h1 {
+      margin: 0
+    }
+    .settings-top button {
+      width: auto
+    }
+    #report {
+      padding-top: 25px
+    }
+    #report .panel {
+      box-shadow: 0 8px 20px #a66a7614
+    }
+    #report .panel p {
+      margin: 9px 0
+    }
+    @media(max-width:430px) {
+      .dash-top {
+        margin-bottom: 15px
+      }
+      .bunny-logo {
+        height: 44px;
+        width: 44px;
+        font-size: 29px
+      }
+      .hero-dash {
+        padding: 24px 19px 21px;
+        border-radius: 27px
+      }
+      .hero-cta {
+        min-height: 66px
+      }
+      .section-heading h2 {
+        font-size: 17px
+      }
+      .metric {
+        padding: 15px 11px
+      }
+      .metric-label {
+        font-size: 11px
+      }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      .hero-cta,
+      .footer-tabs button,
+      .period-switch button {
+        transition: none !important
+      }
+    }
+    /* 2026-11-03 正式ホーム画面：決定デザインに合わせた上書き。その他の画面を維持 */
+    :root {
+      --berry: #1c3757;
+      --rose: #eb7393;
+      --rose-dark: #e7547c;
+      --border: #d4e8f7;
+      --shadow: 0 10px 25px rgba(42, 111, 166, .13)
+    }
+    html {
+      min-height: 100%;
+      background: #f9fcfe
+    }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 18% 20%, #eff7fc 0%, transparent 42%), radial-gradient(ellipse at 100% 56%, #e3f0fa 0%, transparent 55%), linear-gradient(155deg, #f9fcfe 0%, #f9fcfe 48%, #eff7fc 100%);
+      color: #1c3858
+    }
+    main {
+      width: min(calc(100% - 32px), 760px);
+      margin: 0 auto;
+      padding: 0 0 124px
+    }
+    #home.dash {
+      padding: 0 0 30px;
+      text-align: center
+    }
+    #home .hero-dash {
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      overflow: visible;
+      border-radius: 0;
+      padding: 32px 0 0;
+      margin: 0 0 43px
+    }
+    #home .hero-dash::before {
+      display: none
+    }
+    #home .bunny-picture {
+      width: 116px;
+      height: 112px;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      margin: 18px auto 22px
+    }
+    #home .hero-dash h1 {
+      font-size: clamp(26px, 7.3vw, 39px);
+      font-weight: 850;
+      line-height: 1.28;
+      color: #193351;
+      letter-spacing: 0;
+      margin: 0 0 7px
+    }
+    #home .hero-dash p {
+      color: #1e3b5e;
+      font-size: clamp(11px, 3.1vw, 15px);
+      font-weight: 550;
+      margin: 0 0 29px;
+      line-height: 1.65
+    }
+    #home .hero-cta {
+      width: calc(100% - 2px);
+      max-width: 620px;
+      margin: 0 auto;
+      min-height: 83px;
+      border: 4px solid white;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #ee87a2 0%, #ec7c9a 50%, #e86185 100%);
+      box-shadow: 0 14px 22px rgba(189, 40, 98, .23), 0 3px 3px rgba(169, 33, 85, .17);
+      color: white;
+      font-size: clamp(18px, 5vw, 27px);
+      font-weight: 850;
+      gap: 14px;
+      white-space: nowrap;
+      transition: transform .2s, box-shadow .2s
+    }
+    #home .hero-cta:hover:not(:disabled) {
+      background: linear-gradient(180deg, #ee87a2, #e86185);
+      transform: translateY(-1px)
+    }
+    #home .hero-cta .round-plus {
+      flex-shrink: 0;
+      width: 41px;
+      height: 41px;
+      background: white;
+      color: #eb7091;
+      font-size: 30px;
+      border-radius: 50%;
+      line-height: 1;
+      box-shadow: 0 4px 8px #b86b5840
+    }
+    #home .hero-cta .cta-arrow {
+      font-size: 32px;
+      font-weight: 400;
+      line-height: 1
+    }
+    #home .dash-section {
+      margin: 0 0 32px;
+      text-align: left
+    }
+    #home .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin: 0 0 22px
+    }
+    #home .section-heading h2 {
+      font-size: clamp(16px, 4.2vw, 22px);
+      margin: 0;
+      color: #1c3757;
+      white-space: nowrap;
+      font-weight: 850;
+      letter-spacing: 0
+    }
+    #home .period-switch {
+      width: min(58%, 340px);
+      max-width: none;
+      display: grid;
+      grid-template-columns: .8fr .8fr .8fr 1.35fr;
+      gap: 0;
+      align-items: center;
+      padding: 3px;
+      border: 1px solid #cfe6f6;
+      background: #f9fcfe;
+      border-radius: 99px;
+      box-shadow: 0 3px 8px #dfa48a1c
+    }
+    #home .period-switch button {
+      min-height: 36px;
+      font-size: clamp(11px, 3vw, 15px);
+      padding: 5px 0;
+      white-space: nowrap;
+      color: #264c79;
+      font-weight: 750;
+      border: 0;
+      box-shadow: none
+    }
+    #home .period-switch button[aria-pressed=true] {
+      background: linear-gradient(145deg, #ee87a2, #e96689);
+      color: white;
+      box-shadow: 0 3px 8px #e58b7466
+    }
+    #home .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px
+    }
+    #home .metric {
+      border: 1px solid #d1e7f6;
+      background: rgba(255, 255, 255, .92);
+      border-radius: 25px;
+      min-height: 118px;
+      padding: 14px 11px 12px;
+      box-shadow: 0 9px 16px #d4866e23;
+      text-align: center
+    }
+    #home .metric-label {
+      font-size: clamp(11px, 3.2vw, 16px);
+      color: #1d3a5d;
+      font-weight: 750;
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      justify-content: center
+    }
+    #home .metric-label .metric-icon {
+      color: #e85a81;
+      font-size: 25px;
+      line-height: 1
+    }
+    #home .metric-value {
+      font-size: clamp(31px, 8vw, 44px);
+      font-weight: 850;
+      margin: 4px 0 0;
+      line-height: 1.35;
+      color: #1b3656
+    }
+    #home .metric-value small {
+      font-size: clamp(13px, 4vw, 21px);
+      font-weight: 750
+    }
+    #home .unit-section {
+      margin: 37px 0 10px;
+      background: rgba(255, 255, 255, .92);
+      border: 1px solid #d5e9f7;
+      border-radius: 26px;
+      text-align: left;
+      box-shadow: 0 10px 25px #ce896e24;
+      padding: 21px 17px 18px
+    }
+    #home .unit-section .section-heading {
+      margin: 0 0 14px
+    }
+    #home .unit-row {
+      background: #f9fcfe;
+      border-radius: 14px;
+      padding: 10px 10px;
+      box-shadow: none;
+      border: 1px solid #e2eff9
+    }
+    #home .unit-title {
+      font-size: 14px;
+      font-weight: 750
+    }
+    #home .unit-info {
+      font-size: 13px;
+      color: #3367a3
+    }
+    #home .progress-track {
+      background: #e3f0fa;
+      height: 8px
+    }
+    #home .progress-fill {
+      background: linear-gradient(90deg, #ee87a2, #ea6e8f)
+    }
+    #home .empty-record {
+      font-size: 13px;
+      color: #3367a3
+    }
+    .footer-tabs {
+      background: rgba(255, 255, 255, .95);
+      border-top: 1px solid #d8eaf7;
+      backdrop-filter: blur(15px);
+      box-shadow: 0 -5px 20px #ad786312;
+      padding: 8px max(10px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom));
+      gap: 4px
+    }
+    .footer-tabs button {
+      min-height: 65px;
+      font-size: 12px;
+      max-width: 170px;
+      color: #3367a3;
+      font-weight: 750
+    }
+    .footer-tabs button .navicon {
+      line-height: 1;
+      font-size: 27px;
+      margin-bottom: 6px
+    }
+    .footer-tabs button[aria-current=page] {
+      background: #f2f8fc;
+      color: #e85c82;
+      border-radius: 29px
+    }
+    @media(max-width:390px) {
+      main {
+        width: calc(100% - 26px)
+      }
+      #home .hero-dash {
+        padding-top: 16px;
+        margin-bottom: 36px
+      }
+      #home .bunny-picture {
+        width: 100px;
+        height: 100px;
+        margin-bottom: 17px
+      }
+      #home .hero-cta {
+        min-height: 73px;
+        gap: 8px
+      }
+      #home .hero-cta .round-plus {
+        height: 34px;
+        width: 34px;
+        font-size: 24px
+      }
+      #home .section-heading {
+        gap: 6px
+      }
+      #home .period-switch {
+        width: 60%
+      }
+      #home .metric {
+        padding: 11px 5px;
+        min-height: 107px
+      }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      #home .hero-cta {
+        transition: none
+      }
+    }
+    /* 学習レポートのみの追加スタイル。ホーム画面には適用しない */
+    #report {
+      padding: 12px 0 25px;
+      color: #1c3858
+    }
+    #report .report-shell {
+      background: linear-gradient(160deg, #eaf4fb, #f8fbfe 54%, #e8f3fb);
+      border-radius: 34px;
+      overflow: hidden;
+      box-shadow: 0 12px 28px #dd8d7130;
+      border: 1px solid #d9ebf8
+    }
+    #report .report-head {
+      height: 116px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: linear-gradient(135deg, #ee87a2, #ed819e);
+      color: white;
+      padding: 12px 75px
+    }
+    #report .report-head h1 {
+      font-size: clamp(23px, 5.8vw, 33px);
+      font-weight: 850;
+      margin: 0;
+      white-space: nowrap
+    }
+    #report .report-back {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: 0;
+      background: transparent;
+      color: white;
+      font-size: 44px;
+      font-weight: 300;
+      padding: 0 13px;
+      min-height: 52px
+    }
+    #report .report-bunny {
+      position: absolute;
+      right: 15px;
+      bottom: 12px;
+      height: 75px;
+      width: 75px;
+      object-fit: cover;
+      object-position: center;
+      border-radius: 20px
+    }
+    #report .report-body {
+      padding: 20px 18px 26px
+    }
+    #report .report-period,
+    #report .report-mode {
+      display: grid;
+      gap: 5px
+    }
+    #report .report-period {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin: 0 0 18px
+    }
+    #report .report-period button,
+    #report .report-mode button {
+      min-width: 0;
+      color: #1e3d61;
+      background: #f9fcfe;
+      border: 1px solid #cae3f5;
+      border-radius: 999px;
+      min-height: 43px;
+      font-size: clamp(13px, 3.5vw, 17px);
+      padding: 6px 4px;
+      box-shadow: 0 3px 8px #d18e7320
+    }
+    #report .report-period [aria-pressed="true"],
+    #report .report-mode [aria-pressed="true"] {
+      background: linear-gradient(135deg, #ee87a2, #ea6e8f);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 12px #e7826f44
+    }
+    #report .report-mode {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin: 0 auto 17px;
+      max-width: 480px
+    }
+    #report .report-mode button {
+      font-size: clamp(12px, 3.2vw, 16px)
+    }
+    #report .report-chart-card {
+      background: #f9fcfe;
+      border-radius: 29px;
+      padding: 22px 12px 12px;
+      border: 1px solid #e2eff9;
+      box-shadow: 0 8px 19px #c9866f12
+    }
+    #report .report-chart-card h2 {
+      font-size: clamp(17px, 4.5vw, 23px);
+      text-align: center;
+      margin: 0 0 14px;
+      line-height: 1.5;
+      color: #1c395a
+    }
+    #report .report-legend {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      margin-bottom: 9px;
+      color: #274e7b
+    }
+    #report .report-legend span {
+      display: flex;
+      align-items: center;
+      gap: 6px
+    }
+    #report .legend-square {
+      display: inline-block;
+      width: 17px;
+      height: 12px;
+      background: #ed83a0;
+      border-radius: 3px
+    }
+    #report .legend-line {
+      display: inline-block;
+      width: 20px;
+      height: 0;
+      border-top: 4px solid #4bb6e9;
+      position: relative
+    }
+    #report .legend-line::after {
+      content: '';
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      border: 2px solid #4bb6e9;
+      background: white;
+      top: -7px;
+      left: 6px
+    }
+    #report .report-chart-scroll {
+      width: 100%;
+      overflow-x: auto;
+      overscroll-behavior-x: contain
+    }
+    #report #reportChart {
+      min-height: 230px
+    }
+    #report #reportChart svg {
+      display: block;
+      height: auto;
+      max-width: none
+    }
+    #report .report-chart-note {
+      font-size: 12px;
+      text-align: center;
+      color: #3367a3;
+      margin: 4px 2px 0
+    }
+    #report .report-totals {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin: 16px 0 27px
+    }
+    #report .report-total {
+      text-align: center;
+      background: #f9fcfe;
+      padding: 14px 5px;
+      border-radius: 20px;
+      box-shadow: 0 6px 14px #cb8b7525;
+      border: 1px solid #d3e8f7;
+      min-width: 0
+    }
+    #report .report-total span {
+      font-size: clamp(10px, 2.8vw, 14px);
+      font-weight: 700;
+      display: block;
+      white-space: nowrap
+    }
+    #report .report-total strong {
+      display: block;
+      color: #193250;
+      font-size: clamp(22px, 6vw, 34px);
+      margin-top: 5px
+    }
+    #report .report-total small {
+      font-size: 12px
+    }
+    #report .report-summary h2 {
+      font-size: 21px;
+      margin: 0 0 10px
+    }
+    #report .report-message {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #fffefa;
+      border-radius: 24px;
+      border: 1px solid #dbecf8;
+      padding: 15px 13px;
+      box-shadow: 0 5px 11px #cd8a7720
+    }
+    #report .report-message span {
+      font-size: 39px
+    }
+    #report .report-message p {
+      font-size: clamp(13px, 3.6vw, 16px);
+      margin: 0;
+      line-height: 1.7
+    }
+    @media(max-width:390px) {
+      #report .report-bunny {
+        height: 58px;
+        width: 58px;
+        right: 9px
+      }
+      #report .report-head {
+        padding: 10px 50px
+      }
+      #report .report-body {
+        padding: 15px 10px 22px
+      }
+      #report .report-totals {
+        gap: 6px
+      }
+    }
+    /* 単元分析：既存のホームとレポートのCSSは変更しない */
+    #unitAnalysis {
+      padding: 18px 0 24px
+    }
+    #unitAnalysis .ua-shell {
+      overflow: hidden;
+      background: linear-gradient(155deg, #ebf4fb, #f9fcfe 56%, #eff7fc);
+      border-radius: 32px;
+      box-shadow: 0 12px 28px #dd8d7130;
+      border: 1px solid #d9ebf8
+    }
+    #unitAnalysis .ua-head {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 106px;
+      background: linear-gradient(135deg, #ee87a2, #ed819e);
+      color: white;
+      padding: 10px 76px
+    }
+    #unitAnalysis .ua-head h1 {
+      font-size: clamp(23px, 6vw, 33px);
+      margin: 0;
+      white-space: nowrap
+    }
+    #unitAnalysis .ua-back {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: 0;
+      color: white;
+      font-size: 42px;
+      padding: 0 13px
+    }
+    #unitAnalysis .ua-bunny {
+      position: absolute;
+      right: 14px;
+      bottom: 10px;
+      width: 72px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 19px
+    }
+    #unitAnalysis .ua-body {
+      padding: 19px 16px 25px
+    }
+    #unitAnalysis .ua-period {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+      margin-bottom: 18px
+    }
+    #unitAnalysis .ua-period button {
+      min-width: 0;
+      border-radius: 99px;
+      min-height: 43px;
+      padding: 5px 3px;
+      border: 1px solid #cae3f5;
+      background: #f9fcfe;
+      color: #204066;
+      font-size: clamp(12px, 3.5vw, 17px);
+      box-shadow: 0 3px 8px #d18e7320
+    }
+    #unitAnalysis .ua-period button[aria-pressed=true] {
+      background: linear-gradient(135deg, #ee87a2, #ea6e8f);
+      color: #fff;
+      border-color: transparent
+    }
+    #unitAnalysis .ua-card {
+      background: #f9fcfe;
+      border: 1px solid #e2eff9;
+      border-radius: 27px;
+      padding: 18px 14px;
+      margin-bottom: 16px;
+      box-shadow: 0 7px 18px #d08d7516
+    }
+    #unitAnalysis .ua-card h2 {
+      font-size: clamp(17px, 4.5vw, 22px);
+      color: #1c3757;
+      margin: 0 0 14px
+    }
+    #unitAnalysis .ua-summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+      align-items: center;
+      gap: 10px
+    }
+    #unitAnalysis .ua-donut {
+      --rate: 0%;
+      width: min(100%, 166px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: conic-gradient(#ed829f var(--rate), #dfeef9 0);
+      display: grid;
+      place-items: center;
+      margin: auto
+    }
+    #unitAnalysis .ua-donut-center {
+      width: 74%;
+      height: 74%;
+      background: #f9fcfe;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 11px;
+      color: #285180;
+      font-weight: 700
+    }
+    #unitAnalysis .ua-donut-center strong {
+      font-size: clamp(24px, 6vw, 34px);
+      color: #1c3859;
+      line-height: 1.2
+    }
+    #unitAnalysis .ua-totals {
+      display: grid;
+      gap: 8px
+    }
+    #unitAnalysis .ua-total {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      border-bottom: 1px solid #dcecf8;
+      padding: 6px 0;
+      font-size: clamp(11px, 3vw, 14px)
+    }
+    #unitAnalysis .ua-total strong {
+      font-size: clamp(17px, 4vw, 21px);
+      white-space: nowrap
+    }
+    #unitAnalysis .ua-key {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #2c598d;
+      margin: 0 0 10px
+    }
+    #unitAnalysis .ua-key span::before {
+      content: '';
+      display: inline-block;
+      width: 12px;
+      height: 8px;
+      margin-right: 5px;
+      border-radius: 3px;
+      background: #ed84a0
+    }
+    #unitAnalysis .ua-key span:last-child::before {
+      background: #39ade8;
+      height: 3px;
+      vertical-align: middle
+    }
+    #unitAnalysis .ua-chart-scroll {
+      overflow-x: auto
+    }
+    #unitAnalysis .ua-chart-scroll svg {
+      display: block;
+      max-width: none
+    }
+    #unitAnalysis .ua-help {
+      font-size: 12px;
+      color: #3367a3;
+      margin: 7px 0 0
+    }
+    #unitAnalysis .ua-detail-list {
+      display: grid;
+      gap: 8px
+    }
+    #unitAnalysis .ua-unit {
+      width: 100%;
+      background: #f9fcfe;
+      border: 1px solid #d9ebf8;
+      border-radius: 15px;
+      text-align: left;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 12px;
+      align-items: center;
+      padding: 11px 12px;
+      color: #1e3c60;
+      min-height: 58px
+    }
+    #unitAnalysis .ua-unit-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-weight: 750;
+      font-size: 14px
+    }
+    #unitAnalysis .ua-unit-score {
+      font-size: 12px;
+      color: #3367a3;
+      text-align: right;
+      white-space: nowrap
+    }
+    #unitAnalysis .ua-unit-score strong {
+      display: block;
+      color: #1e3c60;
+      font-size: 17px
+    }
+    #unitAnalysis .ua-progress {
+      height: 7px;
+      background: #e2eff9;
+      border-radius: 99px;
+      margin-top: 5px;
+      overflow: hidden
+    }
+    #unitAnalysis .ua-progress i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #ee87a2, #eb7695);
+      border-radius: 99px
+    }
+    #unitAnalysis .ua-unit-detail {
+      padding: 5px 14px 12px;
+      font-size: 13px;
+      color: #31629c
+    }
+    #unitAnalysis .ua-empty {
+      padding: 15px 4px;
+      color: #3367a3;
+      font-size: 14px
+    }
+    #unitAnalysis .ua-advice {
+      display: flex;
+      gap: 11px;
+      align-items: flex-start;
+      background: #f9fcfe;
+      border-radius: 20px;
+      padding: 15px;
+      border: 1px solid #d6e9f7
+    }
+    #unitAnalysis .ua-advice .ua-rabbit {
+      font-size: 34px;
+      line-height: 1.3
+    }
+    #unitAnalysis .ua-advice p {
+      margin: 0;
+      font-size: 14px;
+      white-space: pre-wrap
+    }
+    #unitAnalysis .ua-advice-note {
+      font-size: 12px;
+      color: #3367a3;
+      margin-top: 7px
+    }
+    #home #unitsTitle {
+      cursor: pointer
+    }
+    #home #unitAnalysisLink {
+      background: transparent;
+      border: 0;
+      min-height: 38px;
+      padding: 0 5px;
+      color: #3367a3;
+      font-size: 13px
+    }
+    @media(max-width:390px) {
+      #unitAnalysis .ua-body {
+        padding: 15px 10px 20px
+      }
+      #unitAnalysis .ua-head {
+        padding: 10px 55px
+      }
+      #unitAnalysis .ua-bunny {
+        width: 53px;
+        height: 53px;
+        right: 6px
+      }
+      #unitAnalysis .ua-summary {
+        gap: 5px
+      }
+    }
+    /* === 2026-11-04 単元分析の決定デザイン：この画面にのみ適用 === */
+    #unitAnalysis {
+      padding: 12px 0 0;
+    }
+    #unitAnalysis .ua-shell {
+      background: linear-gradient(160deg, #f7fbfd 0%, #f9fcfe 60%, #eef6fc 100%);
+      border-radius: 32px;
+    }
+    #unitAnalysis .ua-head {
+      min-height: 102px;
+      background: linear-gradient(135deg, #ee87a2, #ed83a0);
+    }
+    #unitAnalysis .ua-body {
+      padding: 16px 14px 24px;
+    }
+    #unitAnalysis .ua-period {
+      margin-bottom: 17px;
+    }
+    #unitAnalysis .ua-advice-feature {
+      position: relative;
+      margin: 0 0 17px;
+      border-radius: 29px;
+      padding: 11px 13px 13px;
+      border: 2px solid #f6d7a0;
+      background: linear-gradient(140deg, #e6f2fa, #f9fcfe 65%, #ebf4fb);
+      box-shadow: 0 8px 22px #d79c6440, 0 0 0 3px #f9fcfe;
+      overflow: hidden;
+    }
+    #unitAnalysis .ua-advice-feature:before {
+      content: '✧';
+      position: absolute;
+      right: 10px;
+      top: 7px;
+      color: #e7ad3f;
+      font-size: 24px;
+      animation: ua-twinkle 3.2s ease-in-out infinite;
+      pointer-events: none
+    }
+    #unitAnalysis .ua-advice-heading {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      max-width: fit-content;
+      margin: -2px 0 7px;
+      padding: 5px 23px 5px 10px;
+      border-radius: 999px;
+      background: linear-gradient(95deg, #ec72a1, #cf4e88);
+      color: #fff;
+      box-shadow: 0 5px 11px #d4679140
+    }
+    #unitAnalysis .ua-advice-heading h2 {
+      color: white;
+      font-size: clamp(16px, 4.4vw, 22px);
+      line-height: 1.35;
+      margin: 0;
+      white-space: nowrap
+    }
+    #unitAnalysis .ua-sparkle {
+      font-size: 25px;
+      color: #ffe49b;
+      line-height: 1;
+      animation: ua-twinkle 3.1s ease-in-out infinite
+    }
+    #unitAnalysis .ua-sparkle.small {
+      font-size: 17px;
+      animation-delay: 1.1s
+    }
+    @keyframes ua-twinkle {
+      0%,
+      78%,
+      100% {
+        opacity: .55;
+        transform: scale(.88)
+      }
+      85% {
+        opacity: 1;
+        transform: scale(1.12)
+      }
+    }
+    #unitAnalysis .ua-advice-inside {
+      display: grid;
+      grid-template-columns: 70px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      min-height: 84px
+    }
+    #unitAnalysis .ua-advice-rabbit {
+      display: block;
+      width: 70px;
+      height: 78px;
+      object-fit: contain;
+      border-radius: 14px;
+      flex-shrink: 0
+    }
+    #unitAnalysis .ua-advice-preview {
+      margin: 0;
+      min-width: 0;
+      color: #1f3e63;
+      font-size: clamp(13px, 3.8vw, 17px);
+      font-weight: 750;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden
+    }
+    #unitAnalysis .ua-expand {
+      flex-shrink: 0;
+      border: 1px solid #ee87a2;
+      background: linear-gradient(135deg, #ee87a2, #ed7d9b);
+      color: #fff;
+      border-radius: 99px;
+      min-height: 40px;
+      padding: 8px 10px;
+      font-size: clamp(11px, 3vw, 14px);
+      font-weight: 750;
+      white-space: nowrap;
+      box-shadow: 0 4px 10px #db82744d
+    }
+    #unitAnalysis .ua-expand span {
+      font-size: 18px
+    }
+    #unitAnalysis .ua-advice-more {
+      border-top: 1px solid #c8e2f5;
+      margin: 9px 5px 0;
+      padding-top: 11px
+    }
+    #unitAnalysis .ua-advice-more p {
+      margin: 0 0 7px;
+      white-space: pre-wrap;
+      font-size: 14px;
+      line-height: 1.75;
+      color: #214167
+    }
+    #unitAnalysis .ua-advice-more .ua-advice-note {
+      font-size: 11px;
+      color: #3367a3
+    }
+    #unitAnalysis .ua-chart-card {
+      padding: 15px 10px 10px;
+      margin-bottom: 17px
+    }
+    #unitAnalysis .ua-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap
+    }
+    #unitAnalysis .ua-title-row h2 {
+      margin: 0 0 8px;
+      font-size: clamp(17px, 4vw, 22px)
+    }
+    #unitAnalysis .ua-heading-icon {
+      color: #ec7797
+    }
+    #unitAnalysis .ua-title-row .ua-key {
+      margin: 0 0 8px;
+      gap: 10px;
+      font-size: 11px
+    }
+    #unitAnalysis .ua-bottom-grid {
+      display: grid;
+      grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr);
+      gap: 12px;
+      align-items: start
+    }
+    #unitAnalysis .ua-bottom-grid .ua-card {
+      margin-bottom: 0;
+      padding: 13px 10px 12px;
+      min-width: 0
+    }
+    #unitAnalysis .ua-overview-card .ua-summary {
+      display: flex;
+      flex-direction: column;
+      gap: 10px
+    }
+    #unitAnalysis .ua-overview-card .ua-donut {
+      width: min(100%, 160px)
+    }
+    #unitAnalysis .ua-overview-card .ua-totals {
+      width: 100%;
+      gap: 0
+    }
+    #unitAnalysis .ua-overview-card .ua-total {
+      font-size: clamp(10px, 2.6vw, 13px);
+      padding: 7px 0;
+      gap: 2px;
+      flex-wrap: wrap
+    }
+    #unitAnalysis .ua-overview-card .ua-total strong {
+      font-size: clamp(14px, 3.5vw, 19px)
+    }
+    #unitAnalysis .ua-details-card h2 {
+      font-size: clamp(13px, 3.4vw, 19px);
+      line-height: 1.35;
+      margin: 0 0 11px
+    }
+    #unitAnalysis .ua-detail-icon {
+      color: #ec7a99;
+      font-size: 22px
+    }
+    #unitAnalysis .ua-detail-list {
+      gap: 5px
+    }
+    #unitAnalysis .ua-unit {
+      padding: 8px 5px;
+      gap: 5px;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      min-height: 48px;
+      border: 0;
+      border-bottom: 1px solid #d4e8f7;
+      border-radius: 0;
+      background: transparent
+    }
+    #unitAnalysis .ua-unit-name {
+      font-size: clamp(11px, 2.7vw, 13px);
+      line-height: 1.35
+    }
+    #unitAnalysis .ua-unit-score {
+      font-size: clamp(10px, 2.5vw, 12px)
+    }
+    #unitAnalysis .ua-unit-score strong {
+      font-size: clamp(12px, 3vw, 16px)
+    }
+    #unitAnalysis .ua-unit>span:last-child {
+      color: #e86286;
+      font-size: 22px
+    }
+    #unitAnalysis .ua-progress {
+      height: 5px;
+      margin-top: 4px
+    }
+    #unitAnalysis .ua-local-nav {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 3px;
+      margin: 19px -9px 0;
+      padding: 8px 5px 4px;
+      border: 1px solid #d4e8f7;
+      border-radius: 30px;
+      background: rgba(255, 255, 255, .96);
+      box-shadow: 0 8px 18px #ce8b7828
+    }
+    #unitAnalysis .ua-local-nav button {
+      background: transparent;
+      border: 0;
+      color: #2e5c93;
+      min-width: 0;
+      padding: 9px 2px;
+      border-radius: 25px;
+      font-size: clamp(10px, 2.7vw, 13px);
+      line-height: 1.3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 67px
+    }
+    #unitAnalysis .ua-local-nav button span {
+      font-size: 25px;
+      line-height: 1
+    }
+    #unitAnalysis .ua-local-nav [aria-current=page] {
+      color: white;
+      background: linear-gradient(135deg, #ee87a2, #ec7897);
+      box-shadow: 0 4px 12px #e9937d4c
+    }
+    body:has(#unitAnalysis:not([hidden]))>.footer-tabs {
+      display: none
+    }
+    @media(max-width:390px) {
+      #unitAnalysis .ua-body {
+        padding: 12px 9px 19px
+      }
+      #unitAnalysis .ua-advice-feature {
+        padding: 10px 9px
+      }
+      #unitAnalysis .ua-advice-inside {
+        grid-template-columns: 53px minmax(0, 1fr);
+        gap: 5px
+      }
+      #unitAnalysis .ua-advice-rabbit {
+        width: 53px;
+        height: 65px
+      }
+      #unitAnalysis .ua-expand {
+        grid-column: 2;
+        justify-self: end;
+        min-height: 34px;
+        padding: 5px 9px
+      }
+      #unitAnalysis .ua-bottom-grid {
+        gap: 7px
+      }
+      #unitAnalysis .ua-bottom-grid .ua-card {
+        padding: 10px 7px
+      }
+      #unitAnalysis .ua-donut-center {
+        font-size: 10px
+      }
+    }
+    @media(prefers-reduced-motion:reduce) {
+      #unitAnalysis .ua-sparkle,
+      #unitAnalysis .ua-advice-feature:before {
+        animation: none
+      }
+    }
+    button,
+    a[href] {
+      border-radius: 14px;
+    }
+    button:not(.primary),
+    a[href] {
+      border: 2px solid #e85a81;
+      background: #edf6fc;
+      color: #274d7a;
+      font-weight: 700;
+      min-height: 48px;
+    }
+    a[href] {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 16px;
+      text-decoration: underline;
+    }
+    button[aria-pressed="true"],
+    button[aria-current="page"] {
+      background: #274d7a;
+      color: #fff;
+      border-color: #274d7a;
+    }
+    #unitAnalysisLink,
+    #reportDetailLink,
+    #pastProblemsLink,
+    #reportDetailBack,
+    #uaAdviceExpand,
+    #studyReport {
+      padding: 14px 22px;
+      background: #ea6c8e;
+      color: #142941;
+      border: 2px solid #3367a3;
+      font-weight: 800;
+    }
+    [data-english-skill][aria-pressed="true"] {
+      background: #cdeaf8;
+      color: #253d4a;
+      outline: 2px solid #377293;
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    select {
+      min-height: 48px;
+      padding: 8px;
+      max-width: 100%;
+    }
+    #question .panel p {
+      white-space: pre-wrap;
+    }
+    /* ホームへの移動は下部メニューに統一 */
+    #goHome,
+    #reportHome,
+    #reportBackTop,
+    #uaBack {
+      display: none !important;
+    }
+    #newProblem {
+      margin-top: 12px;
+    }
+    #englishPractice {
+      margin-top: 16px;
+      padding: 16px;
+      border: 1px solid #afd9f6;
+      border-radius: 20px;
+      background: #e3f4ff;
+      color: #193d62;
+    }
+    #englishPractice .english-intro {
+      padding: 16px;
+      border-radius: 16px;
+      background: #fff;
+      text-align: center;
+    }
+    #englishPractice .english-intro h3 {
+      margin: 0 0 10px;
+    }
+    #englishPractice .english-intro p {
+      margin: 8px 0 16px;
+    }
+    #speakingModes button {
+      text-align: left;
+      padding: 12px 16px;
+      background: #fff;
+    }
+    #speakingModes strong {
+      color: #193351;
+    }
+    #speakingModes span {
+      font-weight: 500;
+    }
+    #englishPractice .english-material {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 16px;
+      background: #fff;
+    }
+    #englishPractice .english-material-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #englishMenuTitle {
+      margin: 0;
+    }
+    #englishAuto {
+      padding: 6px 12px;
+    }
+    #home .hero-cta,
+    #builder .primary {
+      background: #c51b50;
+      border-color: #b71949;
+      color: white;
+    }
+    #report .report-head,
+    #unitAnalysis .ua-head {
+      background: linear-gradient(135deg, #147ab7, #225ca4);
+    }
+    #builderTitle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 64px;
+      padding: 0 16px;
+      border-radius: 16px;
+      color: #193351;
+      border: 1px solid #c1def4;
+      background: linear-gradient(125deg, #e4f3ff, #d1e8fa);
+      font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+      font-size: 1.125rem;
+    }
+    #builderTitle .rabbit-art {
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      margin-left: auto;
+      border-radius: 12px;
+    }
+    #home .bunny-picture {
+      border-radius: 20px;
+    }
+    .footer-tabs button {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 65px;
+      border: 1px solid #c3ddf0;
+      border-radius: 18px;
+      background: #eff7fc;
+      color: #274d7a;
+      transition: color .15s, background-color .15s, border-color .15s;
+    }
+    .footer-tabs button[aria-current="page"] {
+      border-color: #f6c8d8;
+      border-radius: 18px;
+      background: #fce9f0;
+      color: #b3174b;
+    }
+    .footer-tabs button:active {
+      transform: none;
+    }
+    #builder .builder-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    #builder .builder-fields label {
+      display: block;
+      font-weight: 700;
+    }
+    #builder .builder-fields select,
+    #builder .builder-fields input {
+      width: 100%;
+      height: 52px;
+      margin: 6px 0 0;
+      border-radius: 12px;
+      font: inherit;
+    }
+    #builder .builder-fields select {
+      border: 1px solid #90a6bb;
+      background: #fff;
+      color: inherit;
+    }
+    #builder .builder-material {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #builder .book-art {
+      width: 60px;
+      height: auto;
+    }
+    @media (max-width: 460px) {
+      #builder .builder-fields {
+        grid-template-columns: 1fr;
+      }
+    }
+    html {
+      scrollbar-gutter: stable;
+    }
+    #home .hero-cta {
+      transition: box-shadow .2s;
+    }
+    #home .hero-cta:hover:not(:disabled),
+    #home .hero-cta:active {
+      transform: none;
+    }
+    #pastProblemsLink {
+      margin-block: 8px;
+    }
+    #pastProblems summary {
+      cursor: pointer;
+      font-weight: 750;
+    }
+    #pastProblems details>section {
+      border-top: 1px solid #d8eaf7;
+      margin-top: 16px;
+    }
+    #pastProblems details p {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    #pastProblems .review-missed {
+      color: #a92155;
+    }
+    #speakingDialog {
+      box-sizing: border-box;
+      width: min(760px, calc(100% - 32px));
+      max-height: 88vh;
+      max-height: 88dvh;
+      overflow-y: auto;
+      border: 1px solid #c1def4;
+      border-radius: 20px;
+      background: #f1f9ff;
+      color: #193351;
+      padding: 20px;
+    }
+    #speakingDialog::backdrop {
+      background: #19335180;
+    }
+    #speakingModes button,
+    #speakingDialog input,
+    #speakingDialog select,
+    #speakingDialog textarea {
+      width: 100%;
+      margin: 6px 0 12px;
+    }
+    #speakingModes span {
+      display: block;
+      margin-top: 6px;
+    }
+    #speakingEnglish {
+      font-size: 1.5rem;
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+    #speakingEnglish mark {
+      color: #aa1d51;
+      background: #ffe3ed;
+      border-radius: 5px;
+    }
+    #speakingBeat {
+      color: #aa1d51;
+      font-weight: 800;
+    }
+  </style>
+  <link rel="stylesheet" href="result-ui.css">
+  <link rel="stylesheet" href="/english-assets/practice.css">
 </head>
 <body>
-<main>
-<section id="home" class="intro">
-<p class="eyebrow">PHOTO × YOUR INTERESTS</p>
-<h1>テストアプリ</h1>
-<p>教材の写真から、<br>好きなことに合わせた問題を作ろう。</p>
-<ol class="steps"><li>1 写真</li><li>2 好きなこと</li><li>3 問題作成</li></ol>
-<div class="panel"><p>教材の写真と、好きなことを用意するだけ。<br>１問ずつ答えて、解説を確認できます。</p><button id="begin" type="button" class="primary">問題づくりをはじめる</button></div>
-</section>
-<section id="builder" hidden>
-<h1 id="builderTitle" tabindex="-1">問題を作ろう</h1>
-<section class="panel">
-<h2><span class="step">1</span>写真を用意する</h2>
-<p>教材の写真を撮るか、アルバムから選んでください。</p>
-<p class="muted">最大5枚・合計10MBまで。JPEG・PNG・GIF・WebPに対応。</p>
-<div class="actions"><button id="takePhoto" type="button">写真を撮る</button><button id="choosePhoto" type="button">アルバムから選ぶ</button></div>
-<input type="file" id="cameraPhoto" accept="image/jpeg,image/png,image/gif,image/webp" capture="environment" hidden>
-<input type="file" id="photo" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden>
-<p class="muted">※カメラの起動方法は端末やブラウザにより異なります。</p>
-<p id="photoCount" class="muted" role="status">写真はまだ選ばれていません</p>
-<p id="photoMessage" role="alert"></p>
-<div id="preview"></div>
-</section>
-<section class="panel">
-<h2><span class="step">2</span>好きなことを教える</h2>
-<label for="hobby">好きなこと・興味のあることを入力してください</label>
-<input id="hobby" type="text" placeholder="例：サッカー、ゲーム、料理など" aria-describedby="hobbyHelp">
-<p id="hobbyHelp" class="muted">好きなこと・興味に合わせた問題を作ります。</p>
-</section>
-<section class="panel">
-<h2><span class="step">3</span>問題を作る</h2>
-<button type="button" id="generate" class="primary">この写真から問題を作る</button>
-<div id="loading" hidden><span class="spinner" aria-hidden="true"></span><p role="status">写真を読み取って、問題を作っています…</p><p class="muted">30秒〜1分ほどが目安です。写真や混雑状況により、長くかかることがあります。</p><p id="elapsed" class="muted"></p></div>
-</section>
-<div id="question" aria-live="polite"></div>
-<button id="goHome" type="button">← ホームへ</button>
-</section>
-<p class="notice">問題・解答・解説はAIが作成しています。誤りが含まれる場合があるため、疑問に思ったら教科書などで確認してください。</p>
-</main>
-<script src="app.js"></script>
+  <main>
+    <section id="home" class="dash" aria-label="ホーム">
+      <section class="hero-dash" aria-label="問題づくり">
+        <img class="bunny-picture" src="bunny-pencil.png" alt="鉛筆を持ったウサギ">
+        <h1>さあ、問題を作ろう！</h1>
+        <p>好きな教科で、オリジナルの問題をすぐに作れるよ。</p>
+        <button id="begin" class="hero-cta" type="button"><span class="round-plus" aria-hidden="true">＋</span><span
+            id="beginLabel">問題を作る</span><span class="cta-arrow" aria-hidden="true">›</span></button>
+        <button id="newProblem" type="button" hidden>新しい問題を作る</button>
+      </section>
+      <section class="dash-section" aria-labelledby="learningTitle">
+        <div class="section-heading">
+          <h2 id="learningTitle">学習のようす</h2>
+          <div class="period-switch" role="group" aria-label="学習の期間">
+            <button type="button" class="period-btn" data-period="day" aria-pressed="true">日</button>
+            <button type="button" class="period-btn" data-period="month" aria-pressed="false">月</button>
+            <button type="button" class="period-btn" data-period="week" aria-pressed="false">週</button>
+            <button type="button" class="period-btn" data-period="all" aria-pressed="false">すべて</button>
+          </div>
+        </div>
+        <div class="metrics" aria-live="polite">
+          <div class="metric">
+            <div class="metric-label"><span class="metric-icon" aria-hidden="true">▤</span><span>今日の問題数</span></div>
+            <div class="metric-value"><span id="homeCount">0</span><small> 問</small></div>
+          </div>
+          <div class="metric">
+            <div class="metric-label"><span class="metric-icon" aria-hidden="true">◎</span><span>正解率</span></div>
+            <div class="metric-value"><span id="homeRate">—</span><small id="rateUnit"></small></div>
+          </div>
+        </div>
+        <div class="period-controls" hidden><button id="periodPrev" type="button">‹ 前へ</button><span
+            id="periodLabel">今日</span><button id="periodNext" type="button" disabled>次へ ›</button></div>
+        <button id="studyReport" type="button" hidden>学習レポートを見る</button>
+        <button id="settingsOpen" type="button" hidden>設定</button>
+      </section>
+      <section class="unit-section" aria-labelledby="unitsTitle">
+        <div class="section-heading">
+          <h2 id="unitsTitle">学習内容ごとの記録</h2><button id="unitAnalysisLink" type="button">くわしく見る ›</button>
+        </div>
+        <div id="homeUnits" class="unit-list" aria-live="polite">
+          <p class="empty-record">問題を解くと、ここに記録が表示されます。</p>
+        </div>
+      </section>
+    </section>
+    <section id="unitAnalysis" hidden aria-label="単元の分析">
+      <div class="ua-shell">
+        <header class="ua-head">
+          <button class="ua-back" id="uaBack" type="button" aria-label="ホームへ戻る">‹</button>
+          <button id="reportDetailBack" type="button" hidden>学習レポートへ戻る</button>
+          <h1>単元の分析</h1><img class="ua-bunny" src="bunny-pencil.png" alt="">
+        </header>
+        <div class="ua-body">
+          <div class="ua-period" role="group" aria-label="分析する期間">
+            <button type="button" data-ua-period="day" aria-pressed="true">日</button>
+            <button type="button" data-ua-period="month" aria-pressed="false">月</button>
+            <button type="button" data-ua-period="week" aria-pressed="false">週</button>
+            <button type="button" data-ua-period="all" aria-pressed="false">すべて</button>
+          </div>
+          <!-- 単元分析専用：上にヒント、中央グラフ、下にサマリーと詳細 -->
+          <section class="ua-advice-feature" aria-labelledby="uaAdviceTitle">
+            <div class="ua-advice-heading"><span class="ua-sparkle" aria-hidden="true">✦</span>
+              <h2 id="uaAdviceTitle">AIの学習アドバイス</h2><span class="ua-sparkle small" aria-hidden="true">✧</span>
+            </div>
+            <div class="ua-advice-inside">
+              <img class="ua-advice-rabbit" src="bunny-teacher.png" alt="" aria-hidden="true">
+              <p id="uaAdvicePreview" class="ua-advice-preview" aria-live="polite">学習の記録から、次のチャレンジを見つけよう！</p>
+              <button id="uaAdviceExpand" class="ua-expand" type="button" aria-expanded="false"
+                aria-controls="uaAdviceMore">くわしく見る <span aria-hidden="true">›</span></button>
+            </div>
+            <div id="uaAdviceMore" class="ua-advice-more" hidden>
+              <p id="uaAdvice">記録を集計しています。</p>
+              <button id="uaGenerateAdvice" class="primary" type="button">AIコメントを作る</button>
+              <p id="uaAdviceStatus" class="ua-advice-note" role="status"></p>
+            </div>
+          </section>
+          <section class="ua-card ua-chart-card" aria-labelledby="uaChartTitle">
+            <div class="ua-title-row">
+              <h2 id="uaChartTitle"><span class="ua-heading-icon" aria-hidden="true">▥</span> 単元ごとの成績</h2>
+              <div class="ua-key"><span>問題数（問）</span><span>正解率（％）</span></div>
+            </div>
+            <div class="ua-chart-scroll">
+              <div id="uaChart" role="img" aria-label="単元ごとの問題数と正解率"></div>
+            </div>
+            <p class="ua-help">単元が多いときは、グラフを横にスクロールできます。</p>
+          </section>
+          <div class="ua-bottom-grid">
+            <section class="ua-card ua-overview-card" aria-label="全体の学習結果">
+              <div class="ua-summary">
+                <div class="ua-donut" id="uaDonut">
+                  <div class="ua-donut-center">全体の<br>正解率<strong id="uaRate">—</strong></div>
+                </div>
+                <div class="ua-totals">
+                  <div class="ua-total"><span>解いた問題数</span><strong id="uaCount">0問</strong></div>
+                  <div class="ua-total"><span>正解した問題数</span><strong id="uaCorrect">0問</strong></div>
+                  <div class="ua-total"><span>正解率</span><strong id="uaRateText">—</strong></div>
+                </div>
+              </div>
+            </section>
+            <section class="ua-card ua-details-card" aria-labelledby="uaDetailTitle">
+              <h2 id="uaDetailTitle"><span class="ua-detail-icon" aria-hidden="true">◎</span> 単元のくわしい結果</h2>
+              <div id="uaDetails" class="ua-detail-list"></div>
+            </section>
+          </div>
+          <nav class="ua-local-nav" aria-label="単元分析画面のメニュー">
+            <button type="button" id="uaNavHome"><span aria-hidden="true">⌂</span>ホーム</button>
+            <button type="button" id="uaNavReport"><span aria-hidden="true">▤</span>学習レポート</button>
+            <button type="button" id="uaNavCurrent" aria-current="page"><span aria-hidden="true">▥</span>単元の分析</button>
+            <button type="button" id="uaNavSettings"><span aria-hidden="true">⚙</span>設定</button>
+          </nav>
+        </div>
+      </div>
+    </section>
+    <section id="settingsPanel" hidden class="panel">
+      <div class="settings-top">
+        <h1>設定</h1><button id="settingsClose" type="button">閉じる ×</button>
+      </div>
+      <div class="mode-picker">
+        <label for="displayMode">問題文の表示</label>
+        <select id="displayMode" aria-describedby="modeHelp">
+          <option value="lower">ひらがなモード</option>
+          <option value="upper">通常モード</option>
+        </select>
+        <p id="modeHelp" class="muted" role="status">ひらがな中心・短くやさしい言葉で表示します。</p>
+        <p class="muted">※問題の難しさではなく、文章の読みやすさを選びます。</p>
+      </div>
+      <p class="muted">学習記録はこのブラウザ内に保存されています。ブラウザのデータを消すと記録が失われる場合があります。</p>
+    </section>
+    <section id="report" hidden aria-label="学習レポート">
+      <div class="report-shell">
+        <header class="report-head">
+          <button id="reportBackTop" class="report-back" type="button" aria-label="ホームに戻る">‹</button>
+          <h1>学習レポート</h1>
+          <img src="bunny-pencil.png" alt="" class="report-bunny">
+        </header>
+        <div class="report-body">
+          <div class="report-period" role="group" aria-label="グラフの集計単位">
+            <button type="button" data-report-period="day" aria-pressed="true">日</button>
+            <button type="button" data-report-period="month" aria-pressed="false">月</button>
+            <button type="button" data-report-period="week" aria-pressed="false">週</button>
+            <button type="button" data-report-period="all" aria-pressed="false">すべて</button>
+          </div>
+          <div class="report-mode" role="group" aria-label="グラフに表示する情報">
+            <button type="button" data-report-mode="count" aria-pressed="false">問題数</button>
+            <button type="button" data-report-mode="rate" aria-pressed="false">正解率</button>
+            <button type="button" data-report-mode="both" aria-pressed="true">両方</button>
+          </div>
+          <section class="report-chart-card" aria-labelledby="reportChartTitle">
+            <h2 id="reportChartTitle">解いた問題数と正解率の推移</h2>
+            <div class="report-legend" id="reportLegend"><span><i class="legend-square"></i>問題数（問）</span><span><i
+                  class="legend-line"></i>正解率（%）</span></div>
+            <div class="report-chart-scroll">
+              <div id="reportChart" role="img" aria-label="学習記録のグラフ"></div>
+            </div>
+            <p id="reportChartNote" class="report-chart-note" aria-live="polite"></p>
+          </section>
+          <div class="report-totals" aria-label="表示期間の合計">
+            <div class="report-total"><span>解いた問題数</span><strong id="reportCount">0<small> 問</small></strong></div>
+            <div class="report-total"><span>正解した問題数</span><strong id="reportCorrect">0<small> 問</small></strong></div>
+            <div class="report-total"><span>正解率</span><strong id="reportRate">—</strong></div>
+          </div>
+          <section class="report-summary" aria-labelledby="reportSummaryTitle">
+            <h2 id="reportSummaryTitle">学習のまとめ</h2>
+            <button id="reportDetailLink" type="button">学習内容をくわしく見る ›</button>
+            <button id="pastProblemsLink" type="button">過去の問題を見る ›</button>
+            <div class="report-message"><span aria-hidden="true">🐰</span>
+              <p id="reportMessage">記録を見ながら、少しずつ成長を確かめよう！</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <!-- 古い処理との互換性のため残す非表示パネル -->
+      <div class="panel" hidden>
+        <p></p>
+        <p></p>
+      </div>
+      <button id="reportHome" type="button" hidden>ホームへ戻る</button>
+    </section>
+    <section id="pastProblems" class="panel" hidden aria-labelledby="pastProblemsTitle">
+      <h1 id="pastProblemsTitle" tabindex="-1">過去の問題を見る</h1>
+      <p>解いた日を選んで、問題と解説を見返そう。</p>
+      <div id="pastProblemsList"></div>
+      <button id="pastProblemsBack" type="button">← 学習レポートへ</button>
+    </section>
+    <section id="builder" hidden>
+      <h1 id="builderTitle" tabindex="-1"><span aria-hidden="true">✏️</span> 問題を作る <img class="rabbit-art" alt=""
+          src="bunny-pencil.png"></h1>
+      <section class="panel">
+        <div class="builder-fields">
+          <div>
+            <label for="subject">教科を選ぶ</label>
+            <select id="subject">
+              <option value="auto">写真から自動判定</option>
+              <option value="math">算数・数学</option>
+              <option value="japanese">国語</option>
+              <option value="english">英語</option>
+              <option value="science">理科</option>
+              <option value="social">社会</option>
+            </select>
+          </div>
+          <div>
+            <label for="hobby">今回のテーマ（任意）</label>
+            <input id="hobby" type="text" placeholder="例：サッカー、ゲーム、料理" aria-describedby="hobbyHelp">
+            <p id="hobbyHelp" class="muted">空欄でも問題を作れるよ。</p>
+          </div>
+        </div>
+        <div id="englishPractice" hidden>
+          <section class="english-intro" aria-labelledby="speakingHeadline">
+            <h3 id="speakingHeadline">好きなひとことで、英語を話そう！</h3>
+            <p>日本語でコツを聞いて、英語のお手本のあとに言ってみよう。</p>
+            <div id="speakingModes">
+              <button type="button"
+                data-speaking-mode="phrase"><strong>英語で歌のワンフレーズ</strong><span>好きな歌の一行を、お手本のあとに声に出そう。</span></button>
+              <button type="button"
+                data-speaking-mode="line"><strong>英語で決めゼリフ</strong><span>AIが英語にして、言い方のコツを教えてくれるよ。</span></button>
+            </div>
+          </section>
+          <section class="english-material" aria-labelledby="englishMenuTitle">
+            <div class="english-material-head">
+              <h4 id="englishMenuTitle">教材で問題を解く</h4>
+              <button type="button" id="englishAuto">AIにおまかせ</button>
+            </div>
+            <div class="actions" role="group" aria-labelledby="englishMenuTitle">
+              <button type="button" data-english-skill="listen" aria-pressed="false">聞く</button>
+              <button type="button" data-english-skill="read" aria-pressed="false">読む</button>
+              <button type="button" data-english-skill="write" aria-pressed="false">書く</button>
+            </div>
+            <p id="englishSkillExample" role="status">気になる練習を選んでね。</p>
+            <p id="englishSkillNote" class="muted" hidden></p>
+            <section id="englishTextOptions" aria-label="読む・書くの出題形式">
+              <h4>読む・書く問題を作る</h4>
+              <details id="englishFormatOptions">
+                <summary>出題形式を選ぶ</summary>
+                <p>練習したい形式を選んでね。いくつでも選べます。</p>
+                <label><input type="checkbox" name="englishFormat" value="gap"> 穴埋め（I ___ soccer.）</label>
+                <label><input type="checkbox" name="englishFormat" value="meaning"> 意味を選ぶ（I like soccer. の意味は？）</label>
+                <label><input type="checkbox" name="englishFormat" value="order"> 並べ替え（soccer / I / like）</label>
+                <label><input type="checkbox" name="englishFormat" value="passage"> 本文を読んで答える（トムはどこへ行った？）</label>
+                <label><input type="checkbox" name="englishFormat" value="sentence"> 英文を書く（「私はサッカーが好きです」を英語で）</label>
+                <button type="button" id="englishRead">教材の写真を用意する</button>
+              </details>
+            </section>
+            <div class="actions">
+              <button type="button" id="englishSoundCheck" hidden>音を確認する</button>
+              <button type="button" id="englishOpen" hidden>練習を開く</button>
+            </div>
+            <p id="englishDeviceStatus" role="status"></p>
+          </section>
+          <dialog id="speakingDialog" aria-labelledby="speakingTitle">
+            <div class="ep-heading">
+              <h2 id="speakingTitle">話す</h2>
+              <button type="button" id="speakingClose">閉じる</button>
+            </div>
+            <form id="speakingForm" hidden>
+              <label for="speakingImage">写真・スクショを選ぶ（1枚・5MBまで）</label>
+              <input id="speakingImage" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+              <label for="speakingText" id="speakingTextLabel">または、一行を入力</label>
+              <textarea id="speakingText" maxlength="240" rows="2"></textarea>
+              <p class="muted">写真または入力した一行をAIに送って、練習を作ります。</p>
+              <button type="submit" class="primary">練習を作る</button>
+            </form>
+            <p id="speakingStatus" role="status"></p>
+            <div id="speakingPractice" hidden>
+              <label for="speakingChoice">練習する一行</label>
+              <select id="speakingChoice"></select>
+              <p id="speakingTip"></p>
+              <p id="speakingBeat" aria-live="polite"></p>
+              <p id="speakingEnglish" lang="en"></p>
+              <div class="actions">
+                <button type="button" id="speakingTipReplay">コツを聞く</button>
+                <button type="button" id="speakingExampleReplay">お手本を聞く</button>
+              </div>
+              <button type="button" id="speakingStart" class="primary">練習をはじめる</button>
+              <button type="button" id="speakingDone" hidden>言えた！</button>
+            </div>
+          </dialog>
+          <dialog id="englishDialog" aria-labelledby="englishTitle">
+            <div class="ep-heading">
+              <h2 id="englishTitle">サビだけ読む</h2>
+              <button type="button" id="englishClose">閉じる</button>
+            </div>
+            <p>好きなサビを一行。お手本を聞いて、まねしてみよう。</p>
+            <div class="ep-actions">
+              <label class="ep-photo">歌詞カードを撮る<input id="englishCamera" type="file" accept="image/*"
+                  capture="environment"></label>
+              <label class="ep-photo">写真を選ぶ<input id="englishPhoto" type="file" accept="image/*"></label>
+            </div>
+            <label for="englishLine">練習する一行</label>
+            <select id="englishChoices" aria-label="写真から読み取った行" hidden></select>
+            <input id="englishLine" type="text" lang="en" maxlength="180" placeholder="写真から選ぶか、英文を入力">
+            <div class="ep-actions">
+              <button type="button" id="englishListen">お手本を聞く</button>
+              <button type="button" id="englishSpeak">話す</button>
+            </div>
+            <div class="ep-meter">
+              <span>声の高さ</span>
+              <canvas id="englishPitch" width="620" height="112" aria-label="声の高さの推移"></canvas>
+            </div>
+            <p id="englishStatus" role="status"></p>
+            <p class="ep-note">写真と英文は端末内で処理します。発音チェックを使う場合、話した音声だけを送ります。音声は履歴に残しません。</p>
+          </dialog>
+        </div>
+      </section>
+      <section class="panel">
+        <h2 class="builder-material">教材の写真を選ぶ<img class="book-art" alt="" aria-hidden="true"
+            src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%2252%22%20viewBox%3D%220%200%2080%2052%22%3E%3Cpath%20d%3D%22M39%2014C29%207%2017%208%208%2012v29c11-4%2022-3%2031%203%209-6%2020-7%2032-3V12c-10-4-22-5-32%202z%22%20fill%3D%22%23e1f3ff%22%20stroke%3D%22%23478bbb%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M39%2015v28M15%2019q9-3%2017%202m-17%206q9-3%2017%202%22%20fill%3D%22none%22%20stroke%3D%22%23478bbb%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22m47%2034%203-9L69%208l6%206-19%2018z%22%20fill%3D%22%23ff92b5%22%20stroke%3D%22%23c34070%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+        </h2>
+        <p>教材の写真を撮るか、アルバムから選んでください。</p>
+        <p class="muted">最大5枚・合計10MBまで。JPEG・PNG・GIF・WebPに対応。</p>
+        <div class="actions"><button id="takePhoto" type="button">写真を撮る</button><button id="choosePhoto"
+            type="button">アルバムから選ぶ</button></div>
+        <input type="file" id="cameraPhoto" accept="image/jpeg,image/png,image/gif,image/webp" capture="environment"
+          hidden>
+        <input type="file" id="photo" accept="image/jpeg,image/png,image/gif,image/webp" multiple hidden>
+        <p class="muted">※カメラの起動方法は端末やブラウザにより異なります。</p>
+        <p id="photoCount" class="muted" role="status">写真はまだ選ばれていません</p>
+        <p id="photoMessage" role="alert"></p>
+        <div id="preview"></div>
+        <button type="button" id="generate" class="primary">この写真から問題を作る</button>
+        <div id="loading" hidden><span class="spinner" aria-hidden="true"></span>
+          <p role="status">写真を読み取って、問題を作っています…</p>
+          <p class="muted">30秒〜1分ほどが目安です。写真や混雑状況により、長くかかることがあります。</p>
+          <p id="elapsed" class="muted"></p>
+        </div>
+      </section>
+      <div id="question" aria-live="polite"></div>
+      <button id="goHome" type="button">← ホームへ</button>
+    </section>
+    <p class="notice">問題・解答・解説はAIが作成しています。誤りが含まれる場合があるため、疑問に思ったら教科書などで確認してください。</p>
+  </main>
+  <nav class="footer-tabs" aria-label="メインメニュー">
+    <button id="navHome" type="button" aria-current="page"><span class="navicon" aria-hidden="true">⌂</span>ホーム</button>
+    <button id="navBuild" type="button"><span class="navicon" aria-hidden="true">✎</span>問題を作る</button>
+    <button id="navReport" type="button"><span class="navicon" aria-hidden="true">▥</span>レポート</button>
+    <button id="navSettings" type="button"><span class="navicon" aria-hidden="true">⚙</span>設定</button>
+  </nav>
+  <script src="result-ui.js"></script>
+  <script src="app.js"></script>
+  <script>
+    {
+      const subject = document.getElementById('subject');
+      const englishPractice = document.getElementById('englishPractice');
+      const updateEnglishMenu = () => {
+        englishPractice.hidden = subject.value !== 'english';
+      };
+      subject.addEventListener('change', updateEnglishMenu);
+      window.addEventListener('pageshow', updateEnglishMenu);
+      updateEnglishMenu();
+      const skills = {
+        listen: {
+          example: '英語を聞いて、聞こえた内容を答える。例「女の子は何を買った？」',
+          note: '音を確認して、教材の写真から四択のリスニング問題を作ろう。'
+        },
+        read: {
+          example: '英文を読んで、内容を答える。例「Tom went to the park. トムはどこへ行った？」',
+          note: '教材の写真から英語の問題を作れます。'
+        },
+        write: {
+          example: '伝えたいことを英語で書く。例「好きなスポーツを英語で1文書いてね。」',
+          note: '「英文を書く」を選ぶと、教材に合わせた短い英作文を作れます。'
+        }
+      };
+      const skillButtons = [...englishPractice.querySelectorAll('[data-english-skill]')];
+      const example = document.getElementById('englishSkillExample');
+      const note = document.getElementById('englishSkillNote');
+      const textOptions = document.getElementById('englishTextOptions');
+      const practiceButton = document.getElementById('englishOpen');
+      const soundCheck = document.getElementById('englishSoundCheck');
+      const status = document.getElementById('englishDeviceStatus');
+      let selectedSkill;
+      skillButtons.forEach(button => button.addEventListener('click', () => {
+        selectedSkill = button.dataset.englishSkill;
+        const details = skills[selectedSkill];
+        skillButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        example.textContent = details.example;
+        note.textContent = details.note;
+        note.hidden = false;
+        soundCheck.hidden = selectedSkill !== 'listen';
+        textOptions.hidden = selectedSkill === 'listen';
+        practiceButton.hidden = true;
+        status.textContent = '';
+      }));
+      soundCheck.addEventListener('click', () => {
+        if (!('speechSynthesis' in window)) {
+          status.textContent = 'このブラウザでは音声を再生できません。';
+          return;
+        }
+        const sample = new SpeechSynthesisUtterance('Hello! Can you hear me?');
+        sample.lang = 'en-US';
+        sample.onend = () => {
+          if (selectedSkill !== 'listen') return;
+          status.textContent = '聞こえたら、教材の写真を選んで問題を作ろう。';
+        };
+        sample.onerror = () => {
+          if (selectedSkill === 'listen') status.textContent = '音声を再生できませんでした。';
+        };
+        window.speechSynthesis.speak(sample);
+      });
+      document.getElementById('englishAuto').addEventListener('click', () => {
+        selectedSkill = undefined;
+        skillButtons.forEach(button => button.setAttribute('aria-pressed', 'false'));
+        example.textContent = '気になる練習を選んでね。';
+        note.hidden = soundCheck.hidden = practiceButton.hidden = true;
+        textOptions.hidden = false;
+        status.textContent = '';
+        englishPractice.querySelectorAll('[name="englishFormat"]').forEach(input => { input.checked = false; });
+        document.getElementById('englishFormatOptions').open = false;
+        document.getElementById('takePhoto').focus();
+      });
+      document.getElementById('englishRead').addEventListener('click', () => {
+        document.getElementById('takePhoto').focus();
+      });
+    }
+  </script>
+  <script src="/english-assets/practice.js" defer></script>
 </body>
 </html>
