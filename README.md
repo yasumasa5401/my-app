@@ -56,7 +56,7 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 |---|---|---|
 | `ANTHROPIC_API_KEY` | ○ | Claude API のキー |
 | `PORT` | | 本体のポート（既定 3000） |
-| `FAMILY_PASSWORD` | | 設定すると全体にパスワードがかかる（ユーザー名 `family`） |
+| `FAMILY_PASSWORD` | | 設定すると全体（みんなでテストの画面・APIを含む）にパスワードがかかる（ユーザー名 `family`） |
 | `RENDER` | | `true` のとき、`FAMILY_PASSWORD` が未設定だと 503 を返す（公開時の安全策） |
 | `MINNA_DATA_DIR` | | みんなでテストの保存先（既定 `.minna-private/`） |
 | `MINNA_PUBLIC_URL` | | 招待QRコードに入れる公開URL |
@@ -122,7 +122,7 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 | `POST /detect-subject` | 写真の教科を判定する |
 | `POST /study-advice` | 単元ごとの成績から学習アドバイスを作る |
 | `POST /speaking-practice` | 一行または写真から話す練習を作る |
-| `POST /api/minna` | みんなでテストの各操作（登録・招待・送信・解答など） |
+| `POST /api/minna` | みんなでテストの各操作（登録・招待・送信・解答など）。利用者トークンは `X-Minna-Token` ヘッダーで送る（`Authorization` は家族パスワード用） |
 | `GET /api/minna/qr` | 招待QRコード（`qrcode` パッケージが必要） |
 | `GET/POST /api/english-pronunciation` | 英語の発音判定（Azure が必要） |
 
@@ -159,8 +159,7 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 2. `/english-janken.html` と `/today-challenge.html` はサーバーに設定があるが、ファイルが無く 404。
 3. 招待QRコード（`/api/minna/qr`）が 503（`qrcode` パッケージが未導入）。
 4. 英語の発音判定が 503（Azure のキーと SDK が未設定）。
-5. `FAMILY_PASSWORD` を設定しても、みんなでテスト（`/minna-test`、`/api/minna`）はパスワードなしで開ける（`minna-server` がパスワード確認より先に組み込まれているため）。
-6. `server.js` は1行ごとに空行が3行入った状態になっている（動作には影響なし）。
+5. `server.js` は1行ごとに空行が3行入った状態になっている（動作には影響なし）。
 
 ## ライセンス
 

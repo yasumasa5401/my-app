@@ -11,7 +11,6 @@ const express = require('express');
 
 
 const app = express();
-require('./minna-server')(app);
 
 
 const { createHash, timingSafeEqual } = require('node:crypto');
@@ -114,6 +113,8 @@ if (familyPassword || process.env.RENDER === 'true') {
 
 
 
+// みんなでテストも家族パスワードの確認後に組み込む（画面・APIとも保護する）
+require('./minna-server')(app);
 require("./english-practice-server")(app);
 
 

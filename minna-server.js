@@ -25,7 +25,7 @@ module.exports=function mount(app, options={}){
  const contacts=id=>db.links.filter(x=>x.a===id||x.b===id).map(x=>({id:x.a===id?x.b:x.a,kind:x.kind})).filter(x=>person(x.id)&&!blocked(id,x.id)).map(x=>({...pub(person(x.id)),kind:x.kind}));
  const can=(u,t)=>t.owner===u.id||Boolean(link(u.id,t.owner)&& (t.recipients.includes(u.id)||(t.scope==='all'||t.scope===link(u.id,t.owner).kind)));
  const meta=(t,u)=>({id:t.id,title:t.title,subject:t.subject,count:t.questions.length,created:t.created,owner:pub(person(t.owner)),done:db.attempts.some(a=>a.test===t.id&&a.user===u.id),liked:db.likes.some(a=>a.test===t.id&&a.user===u.id)});
- const own=(req)=>{const token=(req.headers.authorization||'').replace(/^Bearer /,'');return /^[a-f0-9]{64}$/.test(token)?db.users.find(u=>u.token===hash(token)):null};
+ const own=(req)=>{/* Authorization は家族パスワード用に空ける */const token=req.get('x-minna-token')||(req.headers.authorization||'').replace(/^Bearer /,'');return /^[a-f0-9]{64}$/.test(token)?db.users.find(u=>u.token===hash(token)):null};
  const fail=(res,code,msg)=>res.status(code).json({error:msg});
  const rates=new Map(); const now=()=>Date.now();
  // Routes serve only explicitly named public files. Never expose the data directory.
