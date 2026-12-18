@@ -41,6 +41,15 @@ nav a,nav button{border:0;background:none;text-decoration:none;font-size:.72rem;
 nav span{display:block;font-size:1.35rem}
 nav .active{background:#ffdef0;color:#a3085d;border-radius:14px}
 .status{padding:0 12px;color:#44445e}
+.art.phrase{position:relative}
+.phrase-text{position:absolute;left:5.5%;top:37%;width:63%;height:48%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:#fff;border-radius:999px;padding:0 8px;pointer-events:none;text-align:center;line-height:1.1}
+.phrase-en{font-weight:900;font-size:clamp(14px,4.6vw,21px);color:#1d1a35;overflow-wrap:anywhere}
+.phrase-ja{font-size:clamp(9px,2.6vw,12px);font-weight:700;color:#5b4b78}
+.card .units{display:block;margin-top:4px;color:#37374e;font-size:.88rem}
+.record{cursor:default}
+.record .score{font-size:1.1rem;font-weight:900;color:#6d21b3}
+.empty-note{padding:16px;color:#44445e;background:white;border:2px dashed #ded1ee;border-radius:18px;text-align:center}
+.section-label{margin:10px 4px 0;font-size:1rem}
 [hidden]{display:none!important}
 .art.hero{aspect-ratio:727/180;background-size:129.436039% auto;background-position:50.000000% 6.702413%}
 .art.janken{aspect-ratio:685/298;background-size:137.372263% auto;background-position:50.000000% 20.887918%}
@@ -63,6 +72,13 @@ nav .active{background:#ffdef0;color:#a3085d;border-radius:14px}
 .hand span{display:block;font-size:1.5rem}
 .hand:disabled{opacity:.5;cursor:default}
 .game-cue{min-height:2.5em;font-size:1.5rem;font-weight:900}
+
+#home [hidden]{display:none !important}
+#saved-row{margin-top:0}
+.photo-policy{margin:2px 0 0;padding:10px 14px;border:1px solid #ddd3ee;border-radius:16px;background:#fff;font-size:14px;color:#333a4d}
+.photo-policy summary{min-height:32px;display:flex;align-items:center;font-weight:800;cursor:pointer}
+.photo-policy ul{margin:8px 0 2px;padding-left:1.2em;display:grid;gap:4px;line-height:1.55}
+.record .skill{font-size:12px;font-weight:800;color:#1d4ed8}
 </style>
 <style>
 .footer-tabs {
@@ -245,32 +261,26 @@ body {padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 <section id="home">
 <div class="art top-art hero" role="img" aria-label="英語で遊ぼう！"></div>
 <div class="stack">
-<button class="art top-art janken" aria-label="英語じゃんけん：じゃんけんする" data-view="janken-game"></button>
+<!-- 英語じゃんけん・今日のフレーズは一旦非表示（機能・コードは残す） -->
+<button class="art top-art janken" aria-label="英語じゃんけん：じゃんけんする" data-view="janken-game" hidden></button>
 <div class="skills">
-<a class="art top-art skill listen" href="english-create.html#聞く" aria-label="聞く"></a>
-<a class="art top-art skill read" href="english-create.html#読む" aria-label="読む"></a>
-<a class="art top-art skill speak" href="english-create.html#話す" aria-label="話す"></a>
-<a class="art top-art skill write" href="english-create.html#書く" aria-label="書く"></a>
+<a class="art top-art skill listen" href="./?view=builder&amp;subject=english&amp;skill=listen" aria-label="聞く"></a>
+<a class="art top-art skill read" href="./?view=builder&amp;subject=english&amp;skill=read" aria-label="読む"></a>
+<a class="art top-art skill speak" href="./?view=builder&amp;subject=english&amp;skill=speak" aria-label="話す"></a>
+<a class="art top-art skill write" href="./?view=builder&amp;subject=english&amp;skill=write" aria-label="書く"></a>
 </div>
-<button class="row" data-view="resume"><span class="row-icon" aria-hidden="true">▶</span><span class="resume-summary"><strong>つづきから</strong><small>英語の教科書 Unit 3</small><small>10問中4問まで · 目標日 11月30日</small><span class="progress"><progress max="10" value="4" aria-label="回答済みの問題数"></progress><span>40%</span></span></span><span class="arrow" aria-hidden="true">›</span></button>
-<a class="row" href="english-create.html#new-section"><span class="row-icon" aria-hidden="true">📷</span><span><strong>写真から教材を作る</strong><small>教科書やプリントを撮る・選ぶ</small></span><span class="arrow" aria-hidden="true">›</span></a>
-<button class="link" data-view="resume">過去の教材一覧</button>
-<button class="art top-art phrase" id="phrase" aria-label="今日のフレーズ How are you?"></button>
+<button class="row" data-view="resume" data-list="resume" id="resume-row"><span class="row-icon" aria-hidden="true">▶</span><span class="resume-summary"><strong>つづきから</strong><small id="resume-title">保存した英語の教材を読みこんでいます…</small><small id="resume-detail"></small><span class="progress" id="resume-progress" hidden><progress max="100" value="0" aria-label="前回の正解率"></progress><span></span></span></span><span class="arrow" aria-hidden="true">›</span></button>
+<a class="row" href="./?view=builder&amp;subject=english&amp;source=new" hidden><span class="row-icon" aria-hidden="true">📷</span><span><strong>写真から教材を作る</strong><small>教科書やプリントを撮る・選ぶ</small></span><span class="arrow" aria-hidden="true">›</span></a>
+<button class="row" data-view="resume" data-list="history" id="saved-row"><span class="row-icon" aria-hidden="true">📚</span><span><strong>保存した教材</strong><small>保存した英語の教材と学習記録を見る</small></span><span class="arrow" aria-hidden="true">›</span></button>
+<details class="photo-policy"><summary>📷 教材写真の取り扱いについて</summary><ul><li>教材の写真は、教材の分析・問題作成・学習のサポートのために使います。</li><li>教材の分析と問題作成に必要な写真と情報は、AIサービス（Anthropic社のClaude）に送信します。</li><li>保存した教材の写真は、このスマホ・パソコンのブラウザの中に保存します。</li><li>教材の写真を無断で公開・共有・販売することはありません。</li></ul></details>
+<button class="art top-art phrase" id="phrase" aria-label="今日のフレーズ" hidden><span class="phrase-text"><span class="phrase-en" lang="en"></span><span class="phrase-ja"></span></span></button>
 </div>
 </section>
 <section id="resume" hidden>
-<header><button data-view="home" aria-label="戻る">‹</button><h1 tabindex="-1">つづきから</h1></header>
+<header><button data-view="home" aria-label="戻る">‹</button><h1 tabindex="-1" id="resume-heading">つづきから</h1></header>
 <div class="art resume-art guide" role="img" aria-label="つづける教材を選ぼう"></div>
 <div class="stack" id="lessons"></div>
-</section>
-<section id="question" hidden>
-<header><button data-view="resume" aria-label="戻る">‹</button><h1 tabindex="-1" id="question-mode"></h1></header>
-<div class="stack">
-<strong id="question-title"></strong>
-<div id="question-number"></div>
-<div id="question-date"></div>
-<p>サンプルの再開画面</p>
-</div>
+<div class="stack" id="records" hidden></div>
 </section>
 <section id="janken-game" hidden>
 <header><button data-view="home" aria-label="戻る">‹</button><h1 tabindex="-1">英語じゃんけん</h1></header>
@@ -309,15 +319,12 @@ body {padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   <span class="label"><span class="chip"></span></span>
   <span class="card-title"><strong></strong><span class="arrow" aria-hidden="true">›</span></span>
   <span class="next"></span>
-  <span class="progress"><progress max="10" aria-label="回答済みの問題数"></progress><span></span></span>
+  <span class="progress"><progress max="100" aria-label="前回の正解率"></progress><span></span></span>
   <span class="date"></span>
 </button>
 </template>
+<script src="/english-assets/daily-phrase.js"></script>
 <script>
-const lessons = [
-  { title: '英語の教科書 Unit 3', mode: '聞く練習', icon: '🎧', color: 'listen', done: 4, date: '11月30日' },
-  { title: 'ECCのプリント', mode: '話す練習', icon: '🎤', color: 'speak', done: 2, date: '12月5日' }
-];
 const views = [...document.querySelectorAll('main > section')];
 const status = document.querySelector('#status');
 const gameCue = document.querySelector('#game-cue');
@@ -379,7 +386,10 @@ function showView(id) {
 }
 
 document.querySelectorAll('[data-view]').forEach(button => {
-  button.addEventListener('click', () => showView(button.dataset.view));
+  button.addEventListener('click', () => {
+    if (button.dataset.list) showList(button.dataset.list);
+    showView(button.dataset.view);
+  });
 });
 document.querySelectorAll('[data-notice]').forEach(button => {
   button.addEventListener('click', () => {
@@ -389,33 +399,123 @@ document.querySelectorAll('[data-notice]').forEach(button => {
   });
 });
 
-document.querySelector('#phrase').addEventListener('click', () => {
-  if (!('speechSynthesis' in window)) return;
-  const phrase = new SpeechSynthesisUtterance('How are you?');
-  phrase.lang = 'en-US';
-  speechSynthesis.cancel();
-  speechSynthesis.speak(phrase);
+// 今日の英語フレーズ（用意したデータから日替わり。どの英語ページでも同じ日は同じフレーズ）
+const phrase = window.EnglishDailyPhrase.today();
+const phraseButton = document.querySelector('#phrase');
+phraseButton.querySelector('.phrase-en').textContent = phrase.en;
+phraseButton.querySelector('.phrase-ja').textContent = phrase.ja;
+phraseButton.setAttribute('aria-label', '今日のフレーズ ' + phrase.en + '（' + phrase.ja + '）。押すと英語を聞けます');
+phraseButton.addEventListener('click', () => {
+  if (!window.EnglishDailyPhrase.speak(phrase.en)) {
+    status.textContent = 'このブラウザでは英語の読み上げを使えません。';
+    status.hidden = false;
+  }
 });
 
-for (const lesson of lessons) {
-  const card = document.querySelector('#lesson-card').content.firstElementChild.cloneNode(true);
-  const chip = card.querySelector('.chip');
-  chip.classList.add(lesson.color + '-chip');
-  chip.textContent = lesson.icon + ' ' + lesson.mode;
-  card.querySelector('strong').textContent = lesson.title;
-  card.querySelector('.next').textContent = '次は' + (lesson.done + 1) + '問目（全10問）';
-  card.querySelector('progress').value = lesson.done;
-  card.querySelector('.progress span').textContent = lesson.done * 10 + '%';
-  card.querySelector('.date').textContent = '📅 目標日 ' + lesson.date;
-  card.addEventListener('click', () => {
-    document.querySelector('#question-mode').textContent = lesson.mode;
-    document.querySelector('#question-title').textContent = lesson.title;
-    document.querySelector('#question-number').textContent = (lesson.done + 1) + '問目 / 全10問';
-    document.querySelector('#question-date').textContent = '目標日 ' + lesson.date;
-    showView('question');
+// 「つづきから」「過去の教材一覧」：本体に保存した英語の教材と学習記録を表示する（読み取りのみ・別の保存場所は作らない）
+const builderUrl = './?view=builder&subject=english';
+const dateText = value => {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? (date.getMonth() + 1) + '月' + date.getDate() + '日' : '';
+};
+const isEnglish = value => ['english', '英語'].includes(String(value || '').trim().toLowerCase());
+function readEnglishMaterials() {
+  return new Promise(resolve => {
+    if (!window.indexedDB) return resolve([]);
+    // 本体と同じ名前・版・作り方で開く（本体の保存データはそのまま）。
+    const request = indexedDB.open('rebook-materials', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('materials', { keyPath: 'id' });
+    request.onerror = () => resolve([]);
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const read = db.transaction('materials').objectStore('materials').getAll();
+        read.onsuccess = () => { db.close(); resolve(read.result.filter(item => item.files?.length && (isEnglish(item.subject) ||
+          (item.photoInfo || []).some(info => info?.confirmed && info.subject === 'english')))
+          .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))); };
+        read.onerror = () => { db.close(); resolve([]); };
+      } catch { db.close(); resolve([]); }
+    };
   });
-  document.querySelector('#lessons').append(card);
 }
+function readEnglishRecords() {
+  try {
+    const history = JSON.parse(localStorage.getItem('studyHistory') || '[]');
+    return (Array.isArray(history) ? history : []).filter(record => isEnglish(record?.subject) && record.date)
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+  } catch { return []; }
+}
+const unitsOf = item => [...new Set((item.photoInfo || []).filter(info => info?.confirmed && info.unit).map(info => info.unit))];
+let materials = [];
+const records = readEnglishRecords();
+function renderSummary() {
+  const latest = materials[0];
+  const last = records[0];
+  document.querySelector('#resume-title').textContent = latest ? latest.name : 'まだ英語の教材はありません';
+  document.querySelector('#resume-detail').textContent = latest
+    ? ['写真' + latest.files.length + '枚', latest.goal ? '目標日 ' + dateText(latest.goal) : '', latest.updatedAt ? '前回 ' + dateText(latest.updatedAt) : ''].filter(Boolean).join(' · ')
+    : '「聞く・読む・書く」から教材の写真を選んで始めよう';
+  const progress = document.querySelector('#resume-progress');
+  progress.hidden = !(last && last.total);
+  if (last && last.total) {
+    const rate = Math.round(100 * last.correct / last.total);
+    progress.querySelector('progress').value = rate;
+    progress.querySelector('span').textContent = '前回 ' + rate + '%';
+  }
+}
+function showList(kind) {
+  listKind = kind;
+  document.querySelector('#resume-heading').textContent = kind === 'history' ? '保存した教材' : 'つづきから';
+  const lessons = document.querySelector('#lessons');
+  lessons.replaceChildren();
+  if (!materials.length) {
+    lessons.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: '保存した英語の教材はまだありません。「聞く・読む・書く」で教材の写真を選んで問題を作ると、ここに並びます。' }));
+  }
+  for (const item of materials) {
+    const card = document.querySelector('#lesson-card').content.firstElementChild.cloneNode(true);
+    const chip = card.querySelector('.chip');
+    chip.classList.add('listen-chip');
+    chip.textContent = '📷 写真' + item.files.length + '枚';
+    card.querySelector('strong').textContent = item.name;
+    const units = unitsOf(item);
+    card.querySelector('.next').textContent = units.length ? '単元：' + units.join('・') : '単元はまだ確認していません';
+    card.querySelector('.progress').hidden = true;
+    card.querySelector('.date').textContent = [item.goal ? '📅 目標日 ' + dateText(item.goal) : '', item.updatedAt ? '前回 ' + dateText(item.updatedAt) : ''].filter(Boolean).join('　');
+    card.setAttribute('aria-label', item.name + '。この教材で問題を作る');
+    // 本体の教材選択画面で、この教材を選んだ状態にする（写真ごとの選択・タグもそのまま使える）。
+    card.addEventListener('click', () => { location.href = builderUrl + '&material=' + encodeURIComponent(item.id); });
+    lessons.append(card);
+  }
+  const box = document.querySelector('#records');
+  box.hidden = kind !== 'history';
+  box.replaceChildren();
+  if (kind !== 'history') return;
+  box.append(Object.assign(document.createElement('h2'), { className: 'section-label', textContent: '英語の学習記録' }));
+  if (!records.length) box.append(Object.assign(document.createElement('p'), { className: 'empty-note', textContent: '英語の学習記録はまだありません。' }));
+  for (const record of records.slice(0, 30)) {
+    const card = document.createElement('div'); card.className = 'card record';
+    const score = record.total ? Math.round(100 * record.correct / record.total) : 0;
+    const title = document.createElement('span'); title.className = 'card-title';
+    title.append(Object.assign(document.createElement('span'), { className: 'score', textContent: score + '点' }),
+      Object.assign(document.createElement('span'), { textContent: '　' + record.correct + ' / ' + record.total + '問' }));
+    const meta = document.createElement('span'); meta.className = 'date';
+    meta.textContent = [dateText(record.date), record.skill === 'listening' ? '聞く（Listening）' : '', { learning: '学習モード', test: 'テストモード' }[record.mode] || '', { basic: '基礎', applied: '応用', challenge: 'チャレンジ' }[record.difficulty || (record.units || []).find(unit => unit?.difficulty)?.difficulty] || ''].filter(Boolean).join(' · ');
+    const unitNames = [...new Set((record.units || []).map(unit => unit.name).filter(Boolean))];
+    const units = document.createElement('span'); units.className = 'units';
+    units.textContent = unitNames.length ? '単元：' + unitNames.join('・') : '';
+    card.append(title, meta, units);
+    box.append(card);
+  }
+}
+let listKind = 'resume';
+readEnglishMaterials().then(items => {
+  materials = items;
+  renderSummary();
+  if (!document.querySelector('#resume').hidden) showList(listKind);
+});
+
+// 英語じゃんけんを直接開く（english.html#janken）
+if (location.hash === '#janken') showView('janken-game');
 </script>
 <script>
 document.querySelector('.footer-tabs').addEventListener('click', event => {
