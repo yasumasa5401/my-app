@@ -7,7 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
-module.exports = function trackApiUsage(app, anthropic) {
+// onUsage：成功した呼び出しのトークン数を受け取る処理（問題データベースの費用記録など）。失敗しても学習機能は止めない。
+module.exports = function trackApiUsage(app, anthropic, { onUsage } = {}) {
   const dir = process.env.MINNA_DATA_DIR || path.join(__dirname, ".minna-private");
   const file = process.env.API_USAGE_LOG || path.join(dir, "api-usage.log");
   const route = new AsyncLocalStorage();
@@ -26,7 +27,14 @@ module.exports = function trackApiUsage(app, anthropic) {
     };
     const request = original(params, options);
     request.then(
-      result => write({ ok: true, input: result?.usage?.input_tokens || 0, output: result?.usage?.output_tokens || 0 }),
+      result => {
+        const usage = result?.usage || {};
+        write({ ok: true, input: usage.input_tokens || 0, output: usage.output_tokens || 0 });
+        try {
+          onUsage?.({ ...entry, input: usage.input_tokens || 0, output: usage.output_tokens || 0,
+            cacheWrite: usage.cache_creation_input_tokens || 0, cacheRead: usage.cache_read_input_tokens || 0 });
+        } catch { /* 費用を記録できなくても学習機能は止めない */ }
+      },
       error => write({ ok: false, error: options?.signal?.aborted ? "aborted" : String(error?.status || error?.name || "error") })
     );
     return request;

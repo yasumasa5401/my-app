@@ -2063,6 +2063,18 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
+    #pastProblems button.history-delete {
+      display: block;
+      margin: 8px 0 4px auto;
+      padding: 6px 4px;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: #b42318;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+
     #pastProblems .review-missed {
       color: #a92155;
     }
@@ -3366,6 +3378,9 @@
 #builder #materialWorkspace.mb-saved-compact #materialGoalEditor:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 6px;padding:5px 8px;flex:none;font-size:13px;background:#f0f9ff}
 #builder #materialWorkspace.mb-saved-compact #savedMaterialGoal {margin:0;min-height:36px;padding:4px;font-size:14px;width:135px}
 #builder #materialWorkspace.mb-saved-compact #materialGoalEditor .mb-note {grid-column:1/-1;margin:0;font-size:10px}
+/* 教材の削除（既存の「この教科書を削除」と同じ見た目。目標日の説明と同じ行に置く） */
+#materialGoalEditor .mb-goal-foot {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#builder #materialGoalEditor .mb-goal-foot button.tb-delete {flex:none;min-height:32px;padding:2px 4px;border:0;background:none;box-shadow:none;color:#b42318;font-size:12px;font-weight:700;text-decoration:underline}
 #builder #materialWorkspace.mb-saved-compact .mb-other {padding:0;border:0;flex:none}
 #builder #materialWorkspace.mb-saved-compact .mb-other button {padding:3px;font-size:12px}
 #builder #materialWorkspace.mb-saved-compact #generate {margin:2px 8px 4px;width:calc(100% - 16px);padding:9px 4px;min-height:44px;flex:none;background:#ef2777;font-size:clamp(16px,4.5vw,20px)}
@@ -3378,6 +3393,8 @@
 #materialPhotoZoom button {min-height:44px;min-width:44px;padding:6px;border:1px solid #cbd5e1;border-radius:8px;background:white;color:#10144d;box-shadow:none;font-size:16px}
 #materialPhotoZoom .mb-zoom-nav {justify-content:center;padding-top:5px}
 #materialPhotoZoom .mb-zoom-nav[hidden] {display:none}
+#materialPhotoZoom .mb-zoom-foot {text-align:center}
+#materialPhotoZoom .mb-zoom-foot button.tb-delete {border:0;background:none;color:#b42318;font-size:14px;font-weight:700;text-decoration:underline}
 </style>
 <style id="photoMenuGoalCompactFix">
 #builder #materialNew > .mb-tint { padding-block: 6px; }
@@ -4235,7 +4252,7 @@ main:has(> #topHome:not([hidden])) { width: min(100%, 480px); }
           </section>
           <div id="materialGoalEditor" class="mb-section" hidden><label
               for="savedMaterialGoal">目標の日にちを決める・変える</label><input id="savedMaterialGoal" type="date">
-            <p class="mb-note">日にちを変えると、自動で保存するよ。</p>
+            <div class="mb-goal-foot"><p class="mb-note">日にちを変えると、自動で保存するよ。</p><button type="button" id="deleteMaterial" class="tb-delete">この教材を削除</button></div>
           </div>
           <div class="mb-other"><button id="materialOther" type="button">他の教材を選ぶ ›</button></div>
         </div>
@@ -4303,6 +4320,7 @@ main:has(> #topHome:not([hidden])) { width: min(100%, 480px); }
   <div class="mb-zoom-top"><span id="materialZoomTitle"></span><button type="button" id="materialZoomClose" aria-label="閉じる">×</button></div>
   <img id="materialZoomImage" alt="教材の写真">
   <div class="mb-zoom-nav" id="materialZoomNav"><button type="button" id="materialZoomPrev" aria-label="前の写真">‹</button><span id="materialZoomCount"></span><button type="button" id="materialZoomNext" aria-label="次の写真">›</button></div>
+  <div class="mb-zoom-foot"><button type="button" id="materialZoomDelete" class="tb-delete">この写真を削除</button></div>
 </dialog>
       <dialog id="materialTagDialog" aria-labelledby="mtTitle">
         <div class="mt-inner">

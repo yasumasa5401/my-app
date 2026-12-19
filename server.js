@@ -120,8 +120,11 @@ require("./english-practice-server")(app);
 
 
 const anthropic = new Anthropic();
+// 育つテスト：問題データベース（SQLite）。作った問題の蓄積と、AI利用費用の継続的な記録に使う（出題方法は変えない）
+const problemBank = require('./problem-bank');
 // Claude API の呼び出し回数を記録する（写真や問題文は記録しない）。GET /api-usage で集計を確認できる。
-require('./api-usage')(app, anthropic);
+// 成功した呼び出しのトークン数と概算費用は、問題データベースにも記録する。
+require('./api-usage')(app, anthropic, { onUsage: usage => problemBank.recordAiCost(usage) });
 
 
 
@@ -1673,6 +1676,9 @@ app.post('/generate', async (req, res) => {
       question: JSON.stringify({ notice, questions: best.picked }),
       planCheck
     });
+    // 応答を返した後で蓄積する。リスニング・趣味入りの問題は登録しない。失敗しても問題作成には影響しない。
+    problemBank.recordGenerationLater({ subject, difficulty: level, displayMode, grade, hobby, listening: isListening,
+      questions: best.picked, requested: totalCount });
 
 
 

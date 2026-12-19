@@ -1321,6 +1321,35 @@ function readHistory() {
   catch { return []; }
 }
 const pastProblemsList = document.getElementById("pastProblemsList");
+// 学習記録を1件削除する。おうちポイントの台帳には触れない（ポイント・花・二重加算の防止・解き直しの回数制限はそのまま）。
+// 削除できなかったときは、削除したように表示しない。
+function deleteStudyRecord(record, label) {
+  if (!window.confirm(`${label}の記録を削除しますか？\n解いた問題と結果が消えます。おうちポイントと花はそのままです。`)) return;
+  let history;
+  try {
+    history = JSON.parse(localStorage.getItem("studyHistory") || "[]");
+    if (!Array.isArray(history)) throw new Error("format");
+  } catch {
+    window.alert("削除できませんでした。もう一度試してください。");
+    return;
+  }
+  const index = history.findIndex(item => item && item.date === record.date && (item.attemptId || "") === (record.attemptId || "") &&
+    item.total === record.total && item.correct === record.correct);
+  if (index < 0) {
+    window.alert("この記録は見つかりませんでした。");
+    renderPastProblems();
+    return;
+  }
+  history.splice(index, 1);
+  try {
+    localStorage.setItem("studyHistory", JSON.stringify(history));
+  } catch {
+    window.alert("削除できませんでした。もう一度試してください。");
+    return;
+  }
+  renderPastProblems();
+  document.getElementById("pastProblemsTitle").focus({ preventScroll: true });
+}
 function renderPastProblems() {
   const records = readHistory()
     .filter(record => record && Number.isFinite(Date.parse(record.date)))
@@ -1338,6 +1367,15 @@ function renderPastProblems() {
     title.textContent = `${dateFormat.format(new Date(record.date))}　${record.correct}／${record.total}問 正解` +
       (difficultyLabel(record.difficulty) ? `　${difficultyLabel(record.difficulty)}` : "");
     attempt.append(title);
+    // 開いた中の一番下に「この記録を削除」を置く
+    const addDelete = () => {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "tb-delete history-delete";
+      remove.textContent = "この記録を削除";
+      remove.addEventListener("click", () => deleteStudyRecord(record, dateFormat.format(new Date(record.date))));
+      attempt.append(remove);
+    };
     // 問題文や図は、その回を開いたときに表示する。
     attempt.addEventListener("toggle", function loadReview() {
       if (!attempt.open) return;
@@ -1346,6 +1384,7 @@ function renderPastProblems() {
         const note = document.createElement("p");
         note.textContent = "この回は成績のみ保存されています。";
         attempt.append(note);
+        addDelete();
         return;
       }
       record.review.forEach((item, index) => {
@@ -1388,6 +1427,7 @@ function renderPastProblems() {
         card.append(answer, explanation);
         attempt.append(card);
       });
+      addDelete();
     });
     pastProblemsList.append(attempt);
   });
@@ -2285,6 +2325,66 @@ const materialBuilder = (() => {
       tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
     });
   }
+  function deleteRecord(id) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('materials','readwrite');
+      tx.objectStore('materials').delete(id);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    });
+  }
+  // 教材を削除する（この端末の保存データだけ。学習記録・おうちポイント・問題データベースには触れない）。
+  // ask=false は、写真の削除で確認済みのとき。削除できなかったときは、削除したように表示しない。
+  async function deleteMaterial(item, ask = true) {
+    if (busy || !item) return false;
+    if (ask && !window.confirm(`「${item.name}」を削除しますか？\n写真${item.files.length}枚が消えます。学習記録とおうちポイントは消えません。`)) return false;
+    try {
+      await ready;
+      await deleteRecord(item.id);
+    } catch {
+      window.alert('削除できませんでした。もう一度試してください。');
+      return false;
+    }
+    records = records.filter(r => r.id !== item.id);
+    savedSelection = savedSelection.filter(id => id !== item.id);
+    savedPhotoPick.delete(item.id);
+    if (chosen === item.id) chosen = null;
+    if (zoomDialog.open) zoomDialog.close();
+    render();
+    el('materialStatus').textContent = `「${item.name}」を削除したよ。`;
+    return true;
+  }
+  // 教材の写真を1枚削除する。最後の1枚なら教材ごと削除する。
+  async function deletePhoto(item, index) {
+    if (busy || !item?.files?.[index]) return;
+    if (item.files.length === 1) {
+      if (window.confirm(`最後の1枚です。「${item.name}」ごと削除しますか？\n学習記録とおうちポイントは消えません。`)) await deleteMaterial(item, false);
+      return;
+    }
+    if (!window.confirm(`「${item.name}」の${index + 1}枚目の写真を削除しますか？\n学習記録とおうちポイントは消えません。`)) return;
+    const without = list => Array.isArray(list) ? list.filter((_, i) => i !== index) : list;
+    const updated = { ...item, files: without(item.files), ...(Array.isArray(item.photoInfo) ? { photoInfo: without(item.photoInfo) } : {}) };
+    try {
+      await ready;
+      await putRecords([updated]);
+    } catch {
+      window.alert('削除できませんでした。もう一度試してください。');
+      return;
+    }
+    records = records.map(r => r.id === updated.id ? updated : r);
+    // 写真ごとの選択は、消した写真を外して番号を詰める
+    const pick = savedPhotoPick.get(item.id);
+    if (pick) {
+      const next = new Set([...pick].filter(i => i !== index).map(i => i > index ? i - 1 : i));
+      if (next.size) savedPhotoPick.set(item.id, next);
+      else { savedPhotoPick.delete(item.id); savedSelection = savedSelection.filter(id => id !== item.id); }
+    }
+    if (zoomDialog.open && zoomItem?.id === item.id) {
+      zoomItem = updated; zoomFiles = updated.files; zoomIndex = Math.min(index, zoomFiles.length - 1);
+      updateZoomPhoto();
+    }
+    render();
+    el('materialStatus').textContent = `「${item.name}」の写真を1枚削除したよ。`;
+  }
   // 選んでいる教科と、選んだ写真のタグの教科が違うときの警告文。
   function subjectWarning() {
     if (!subjects[subject.value]) return '';
@@ -2406,7 +2506,7 @@ const materialBuilder = (() => {
   function controls() {
     el('materialWorkspace').querySelectorAll('button,input,select').forEach(input => { if (input.id !== 'cancelGenerate') input.disabled = busy; });
   }
-  let zoomFiles = [], zoomIndex = 0, zoomUrl = null;
+  let zoomFiles = [], zoomIndex = 0, zoomUrl = null, zoomItem = null;
   const zoomDialog = el('materialPhotoZoom');
   function updateZoomPhoto() {
     if (zoomUrl) URL.revokeObjectURL(zoomUrl);
@@ -2419,11 +2519,12 @@ const materialBuilder = (() => {
   }
   function openPhotoZoom(item) {
     if (busy || !item.files?.length || zoomDialog.open) return;
-    zoomFiles = item.files; zoomIndex = 0;
+    zoomItem = item; zoomFiles = item.files; zoomIndex = 0;
     el('materialZoomTitle').textContent = item.name;
     updateZoomPhoto(); zoomDialog.showModal();
   }
   el('materialZoomClose').addEventListener('click', () => zoomDialog.close());
+  el('materialZoomDelete').addEventListener('click', () => deletePhoto(zoomItem, zoomIndex));
   el('materialZoomPrev').addEventListener('click', () => { if (zoomIndex > 0) { zoomIndex--; updateZoomPhoto(); } });
   el('materialZoomNext').addEventListener('click', () => { if (zoomIndex + 1 < zoomFiles.length) { zoomIndex++; updateZoomPhoto(); } });
   zoomDialog.addEventListener('click', event => { if (event.target === zoomDialog) {
@@ -2433,7 +2534,7 @@ const materialBuilder = (() => {
   zoomDialog.addEventListener('close', () => {
     el('materialZoomImage').removeAttribute('src');
     if (zoomUrl) URL.revokeObjectURL(zoomUrl);
-    zoomUrl = null; zoomFiles = [];
+    zoomUrl = null; zoomFiles = []; zoomItem = null;
   });
   function updateCompactHeight() {
     const workspace = el('materialWorkspace');
@@ -2820,6 +2921,7 @@ const materialBuilder = (() => {
     archive = false;
     render(); el('choosePhoto').focus();
   });
+  el('deleteMaterial').addEventListener('click', () => deleteMaterial(records.find(r => r.id === chosen)));
   el('savedMaterialGoal').addEventListener('change', async () => {
     if (busy) return;
     const current = records.find(r => r.id === chosen);
