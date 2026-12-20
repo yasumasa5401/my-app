@@ -6,11 +6,15 @@
 // ・趣味や個人的な情報を含む問題、リスニング問題は登録しない。実際の個人情報（連絡先・学校名・クラス）を含む問題も登録しない。
 //   共有できるか確認できない問題（架空の人名など）は「確認待ち」として非公開のまま登録する。
 // ・AIの利用費用（トークン数と概算の金額）を、写真解析・問題生成・その他に分けて記録する。
+// ・フェーズ2-2a：利用者の学年と教材の対象学年を分けて記録し、品質の状態（確認待ち・利用可能・修正必要・利用対象外）を管理する。
+//   品質はプログラムで確認し（problem-check.js、AIは使わない）、「利用可能」にするのは人の承認だけ。出題方法はまだ変えない。
+//   家庭は環境変数 PROBLEM_BANK_HOUSEHOLD（サーバー側）で決める。端末から送られた情報では決めない。
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
+const quality = require("./problem-check");
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SUBJECTS = ["japanese", "math", "science", "social", "english"];
 const DIFFICULTIES = ["basic", "applied", "challenge"];
 const GRADES = ["小1", "小2", "小3", "小4", "小5", "小6", "中1", "中2", "中3", "高1", "高2", "高3"];
@@ -114,6 +118,62 @@ const MIGRATIONS = [
   ALTER TABLE ai_costs ADD COLUMN source_key TEXT;
   CREATE UNIQUE INDEX ai_costs_source ON ai_costs (source_key) WHERE source_key IS NOT NULL;
   CREATE INDEX ai_costs_at ON ai_costs (at, purpose);
+  `,
+  // 3：学年と品質管理（フェーズ2-2a）
+  //   ・利用者本人の学年（learner_grade）と、教材の対象学年（material_grade：人が確認して登録）を分ける。
+  //     学年別の共通出題に使えるのは grade_status = 'confirmed' の問題だけ。
+  //   ・品質の状態：unreviewed＝確認待ち／approved＝利用可能／needs_review＝修正必要／retired＝利用対象外。
+  //   ・確認の記録（problem_checks）、状態の変更と承認の記録（problem_reviews）、修正履歴（problem_revisions）。
+  `
+  ALTER TABLE problems RENAME COLUMN grade TO learner_grade;
+  ALTER TABLE problems ADD COLUMN material_grade TEXT;
+  ALTER TABLE problems ADD COLUMN grade_status TEXT NOT NULL DEFAULT 'unknown' CHECK (grade_status IN ('unknown','unconfirmed','confirmed'));
+  UPDATE problems SET grade_status = CASE WHEN learner_grade IS NULL THEN 'unknown' ELSE 'unconfirmed' END;
+  ALTER TABLE problems ADD COLUMN body_version INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE problems ADD COLUMN quality_reason TEXT;
+  ALTER TABLE problems ADD COLUMN quality_updated_at TEXT;
+  CREATE INDEX problems_quality ON problems (subject, unit_id, material_grade, difficulty, quality_status, grade_status);
+  CREATE TABLE problem_checks (
+    id INTEGER PRIMARY KEY,
+    problem_id TEXT NOT NULL REFERENCES problems(id),
+    body_version INTEGER NOT NULL,
+    item TEXT NOT NULL,
+    result TEXT NOT NULL CHECK (result IN ('pass','fail','warn','unverified','na')),
+    method TEXT NOT NULL CHECK (method IN ('auto','manual')),
+    rule_version TEXT,
+    note TEXT,
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX problem_checks_problem ON problem_checks (problem_id, body_version, at);
+  CREATE TABLE problem_reviews (
+    id INTEGER PRIMARY KEY,
+    problem_id TEXT NOT NULL REFERENCES problems(id),
+    body_version INTEGER NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('status','grade','revision','unit')),
+    from_status TEXT,
+    to_status TEXT,
+    approval_method TEXT CHECK (approval_method IS NULL OR approval_method IN ('manual','auto')),
+    rule_version TEXT,
+    reason TEXT,
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX problem_reviews_problem ON problem_reviews (problem_id, at);
+  CREATE TABLE problem_revisions (
+    id INTEGER PRIMARY KEY,
+    problem_id TEXT NOT NULL REFERENCES problems(id),
+    from_version INTEGER NOT NULL,
+    to_version INTEGER NOT NULL,
+    old_body TEXT,
+    new_body TEXT,
+    old_unit_id INTEGER,
+    new_unit_id INTEGER,
+    reason TEXT,
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX problem_revisions_problem ON problem_revisions (problem_id, at);
   `
 ];
 
@@ -223,6 +283,13 @@ function resolveUnit(conn, subject, raw) {
 
 const hasDiagram = d => Boolean(d && ((d.lines || []).length || (d.circles || []).length || (d.labels || []).length));
 
+// 学校に関する言葉：「学校」「教室」「学校の教室」「近くの塾」のような一般的な言い方は個人情報ではないので共有の対象にする。
+// 「〇〇塾」「〇〇教室」「〇〇学園」のように名前が付いているかもしれないものは「確認待ち」にする。
+// 具体的な学校名（「さくら小学校」など）・クラス（「3年2組」）は personalInfo で登録しない（このルールは変えない）。
+const GENERIC_BEFORE_SCHOOL = "のなるたいじがはをにでとへも小中立大高等習";
+const namedSchoolLike = all => [...all.matchAll(/(.)(?:学校|学園|学院|塾|スクール|教室)/g)]
+  .some(m => /[一-龯ァ-ヶーぁ-ん]/.test(m[1]) && !GENERIC_BEFORE_SCHOOL.includes(m[1]));
+
 // 共有できるかの自動確認。確認できないもの（理由つき）は「確認待ち」にする。
 function shareCheck(subject, q) {
   const reasons = [];
@@ -233,7 +300,7 @@ function shareCheck(subject, q) {
     (!hasDiagram(q.diagram) && /(上|下|左|右|次|この)の?(図|表|絵|グラフ)/.test(problem))) reasons.push("material");
   if (problem.length > 300 || /「[^」]{41,}」/.test(problem) || (problem.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g) || []).length >= 25) reasons.push("long_text");
   if (/[一-龯ぁ-んァ-ヶー]{1,6}(さん|くん|ちゃん|君)(は|が|の|に|と|も|を|へ|や|、|。|\s|$)|先生/.test(all)) reasons.push("person");
-  if (/学校|学園|塾/.test(all)) reasons.push("school");
+  if (namedSchoolLike(all)) reasons.push("school");
   return reasons;
 }
 
@@ -277,8 +344,10 @@ function recordGeneration({ subject, difficulty, displayMode, grade, hobby, list
     else {
       const findHash = conn.prepare("SELECT id FROM problems WHERE content_hash = ?");
       const touch = conn.prepare("UPDATE problems SET seen_count = seen_count + 1, last_seen_at = ? WHERE id = ?");
-      const insert = conn.prepare(`INSERT INTO problems (id, content_hash, unit_id, unit_name_raw, subject, grade, difficulty, display_mode, format, body,
-        share_status, share_reasons, owner_household, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      // 利用者の学年は参考として残す。教材の対象学年は人が確認するまで未登録（学年別の共通出題には使わない）。
+      const insert = conn.prepare(`INSERT INTO problems (id, content_hash, unit_id, unit_name_raw, subject, learner_grade, grade_status, difficulty, display_mode, format, body,
+        share_status, share_reasons, owner_household, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      const learnerGrade = GRADES.includes(grade) ? grade : null;
       for (const q of list) {
         const valid = q && ["choice", "text"].includes(q.type) && text(q.problem) && text(q.answer) &&
           (q.type !== "choice" || (Array.isArray(q.choices) && q.choices.length >= 2));
@@ -294,11 +363,15 @@ function recordGeneration({ subject, difficulty, displayMode, grade, hobby, list
           problem: q.problem, choices: q.choices || [], answer: q.answer, acceptedAnswers: q.acceptedAnswers || [],
           explanation: q.explanation || "", ...(hasDiagram(q.diagram) ? { diagram: q.diagram } : {})
         };
-        insert.run("pb_" + hash.slice(0, 24), hash, unitId, text(q.unit), subject, GRADES.includes(grade) ? grade : null,
+        const id = "pb_" + hash.slice(0, 24);
+        insert.run(id, hash, unitId, text(q.unit), subject, learnerGrade, learnerGrade ? "unconfirmed" : "unknown",
           DIFFICULTIES.includes(difficulty) ? difficulty : null, typeof displayMode === "string" ? displayMode.slice(0, 20) : null,
           q.type, JSON.stringify(body), reasons.length ? "pending" : "eligible", JSON.stringify(reasons), owner, at, at);
         summary.stored_new++;
         if (reasons.length) summary.pending++;
+        // 保存と同時にプログラムで品質を確認する（AIは使わない）。確認に失敗しても保存は続ける。
+        try { if (runChecks(conn, id, { actor: "system", at }).failed.length) summary.needs_review = (summary.needs_review || 0) + 1; }
+        catch (error) { console.error("品質の自動確認に失敗しました（問題は保存しました）:", error.message); }
       }
     }
     conn.prepare(`INSERT INTO generation_batches (at, household, subject, difficulty, requested, received, stored_new, duplicates, pending, skipped)
@@ -320,6 +393,247 @@ function recordGenerationLater(input) {
       console.error("問題データベースへの蓄積に失敗しました（問題作成は完了しています）:", error.code || error.message);
     }
   });
+}
+
+// ===== 品質管理（フェーズ2-2a） =====
+// 蓄積（保存）と再利用の承認は別。「利用可能」にするのは人の承認だけ（自動承認は problem-check.js の AUTO_APPROVAL で、現段階は無効）。
+// 承認済みの問題を修正したら「確認待ち」に戻す。操作はすべて、サーバー側で決めた家庭の問題だけを対象にする。
+const QUALITY_LABELS = { unreviewed: "確認待ち", approved: "利用可能", needs_review: "修正必要", retired: "利用対象外" };
+const GRADE_LABELS = { unknown: "未登録", unconfirmed: "未確認（利用者の学年のみ）", confirmed: "確認済み" };
+const actorName = () => text(process.env.PROBLEM_BANK_ACTOR || "operator").slice(0, 40);
+
+function tx(conn, fn) {
+  conn.exec("BEGIN");
+  try { const r = fn(); conn.exec("COMMIT"); return r; }
+  catch (error) { try { conn.exec("ROLLBACK"); } catch { /* 取り消し済み */ } throw error; }
+}
+const PROBLEM_SQL = "SELECT p.*, u.name unit_name FROM problems p JOIN units u ON u.id = p.unit_id";
+
+// 問題IDの先頭6文字以上で指定する（同じ家庭の問題だけ）。
+function loadProblem(conn, ref) {
+  const key = String(ref || "").trim();
+  if (key.length < 6) throw new Error("問題IDを6文字以上で指定してください");
+  const rows = conn.prepare(`${PROBLEM_SQL} WHERE p.id LIKE ? ESCAPE '\\' AND p.owner_household = ?`).all(key.replace(/[%_\\]/g, "\\$&") + "%", household());
+  if (!rows.length) throw new Error("問題が見つかりません: " + key);
+  if (rows.length > 1) throw new Error("問題IDが複数の問題に当てはまります。もっと長く指定してください: " + key);
+  return rows[0];
+}
+
+function setStatus(conn, p, to, reason, { actor = actorName(), at = now(), method = null, ruleVersion = null } = {}) {
+  conn.prepare("UPDATE problems SET quality_status = ?, quality_reason = ?, quality_updated_at = ? WHERE id = ?").run(to, reason || null, at, p.id);
+  conn.prepare(`INSERT INTO problem_reviews (problem_id, body_version, action, from_status, to_status, approval_method, rule_version, reason, actor, at)
+    VALUES (?, ?, 'status', ?, ?, ?, ?, ?, ?, ?)`).run(p.id, p.body_version, p.quality_status, to, method, ruleVersion, reason || null, actor, at);
+  p.quality_status = to;
+}
+const checkInput = p => ({ subject: p.subject, format: p.format, unit: p.unit_name, gradeStatus: p.grade_status,
+  shareReasons: JSON.parse(p.share_reasons || "[]"), body: JSON.parse(p.body) });
+
+// プログラムで確認して記録する。不合格があれば「確認待ち」「利用可能」から「修正必要」にする（状態を上げることはしない）。
+function runChecks(conn, id, { actor = "system", at = now(), notes = {} } = {}) {
+  const p = conn.prepare(`${PROBLEM_SQL} WHERE p.id = ?`).get(id);
+  const results = quality.checkProblem(checkInput(p));
+  const add = conn.prepare(`INSERT INTO problem_checks (problem_id, body_version, item, result, method, rule_version, note, actor, at)
+    VALUES (?, ?, ?, ?, 'auto', ?, ?, ?, ?)`);
+  for (const r of results) add.run(id, p.body_version, r.item, r.result, quality.RULE_VERSION, [r.note, notes[r.item]].filter(Boolean).join("／") || null, actor, at);
+  const summary = quality.summarize(results);
+  if (summary.failed.length && ["unreviewed", "approved"].includes(p.quality_status)) {
+    setStatus(conn, p, "needs_review", "自動確認で不合格：" + summary.failed.join("・"), { actor, at, ruleVersion: quality.RULE_VERSION });
+  } else if (p.quality_status === "unreviewed") {
+    const reason = "人の確認待ち" + (p.grade_status === "confirmed" ? "" : "（学年：" + GRADE_LABELS[p.grade_status] + "）");
+    conn.prepare("UPDATE problems SET quality_reason = ?, quality_updated_at = ? WHERE id = ?").run(reason, at, id);
+  }
+  return { ...summary, results };
+}
+
+// 今の版の確認結果（項目ごとに最新のもの）
+function latestChecks(conn, p) {
+  const last = {};
+  for (const r of conn.prepare("SELECT * FROM problem_checks WHERE problem_id = ? AND body_version = ? ORDER BY id").all(p.id, p.body_version)) last[r.item] = r;
+  return quality.ITEMS.map(item => last[item]).filter(Boolean);
+}
+
+// 共有の確認（人名・学校など）を今のルールでやり直す。保存時に自動で決めたものなので、変わったときだけ更新する。
+const SHARE_LABELS = { person: "人名など", school: "学校など", material: "教材の内容", long_text: "長い本文", japanese: "国語" };
+function recheckShare(conn, p) {
+  const body = JSON.parse(p.body);
+  const before = JSON.parse(p.share_reasons || "[]");
+  const after = shareCheck(p.subject, body);
+  if (JSON.stringify(before) === JSON.stringify(after)) return null;
+  conn.prepare("UPDATE problems SET share_status = ?, share_reasons = ? WHERE id = ?").run(after.length ? "pending" : "eligible", JSON.stringify(after), p.id);
+  const label = list => list.length ? list.map(r => SHARE_LABELS[r] || r).join("・") : "なし";
+  return { from: before, to: after, note: "共有の確認を今のルールでやり直し（理由：" + label(before) + " → " + label(after) + "）" };
+}
+
+// 自動確認（ルール）だけが理由で「修正必要」になった問題か。人が needs-fix で決めたものは対象にしない。
+function failedOnlyByRule(conn, id) {
+  const last = conn.prepare("SELECT * FROM problem_reviews WHERE problem_id = ? AND action = 'status' ORDER BY id DESC LIMIT 1").get(id);
+  return Boolean(last && last.to_status === "needs_review" && last.rule_version && !last.approval_method && String(last.reason || "").startsWith("自動確認で不合格"));
+}
+
+// 確認し直し（ルールを変えたときなど）。自動で「利用可能」にはしない。
+// ・共有の確認をやり直す。
+// ・自動確認だけで「修正必要」になっていた問題は、不合格がなくなれば「確認待ち」に戻す。
+function checkProblems(ref, conn = getDb()) {
+  return tx(conn, () => {
+    const ids = ref === "all" ? conn.prepare("SELECT id FROM problems WHERE owner_household = ? ORDER BY rowid").all(household()).map(r => r.id)
+      : [loadProblem(conn, ref).id];
+    return ids.map(id => {
+      const actor = actorName(), at = now();
+      const share = recheckShare(conn, conn.prepare(`${PROBLEM_SQL} WHERE p.id = ?`).get(id));
+      const r = runChecks(conn, id, { actor, at, notes: share ? { rights_privacy: share.note } : {} });
+      const p = conn.prepare(`${PROBLEM_SQL} WHERE p.id = ?`).get(id);
+      let reopened = false;
+      if (!r.failed.length && p.quality_status === "needs_review" && failedOnlyByRule(conn, id)) {
+        setStatus(conn, p, "unreviewed", "ルール（" + quality.RULE_VERSION + "）で確認し直し、不合格がないため確認待ちに戻す", { actor, at, ruleVersion: quality.RULE_VERSION });
+        reopened = true;
+      }
+      return { id, failed: r.failed, open: r.open, ...(share ? { share: share.note } : {}), ...(reopened ? { status: "確認待ちに戻した" } : {}) };
+    });
+  });
+}
+
+// 承認：不合格がなく、教材の対象学年が確認済みで、共有の確認も済んだ問題だけ。人が残りの項目を確認したことも記録する。
+function approve(ref, note, conn = getDb()) {
+  return tx(conn, () => {
+    const p = loadProblem(conn, ref);
+    if (p.quality_status === "approved") throw new Error("すでに利用可能です");
+    if (p.quality_status === "retired") throw new Error("利用対象外の問題は承認できません（先に reopen で確認待ちに戻してください）");
+    if (p.share_status !== "eligible") throw new Error("共有の確認待ち（人名など）の問題は承認できません");
+    if (p.grade_status !== "confirmed") throw new Error("教材の対象学年が未確認です（先に set-grade で登録してください）");
+    const failed = quality.summarize(quality.checkProblem(checkInput(p))).failed;
+    if (failed.length) throw new Error("自動確認で不合格の項目があります：" + failed.join("・"));
+    const at = now(), actor = actorName();
+    const { open } = runChecks(conn, p.id, { actor, at });
+    const add = conn.prepare(`INSERT INTO problem_checks (problem_id, body_version, item, result, method, rule_version, note, actor, at)
+      VALUES (?, ?, ?, 'pass', 'manual', ?, ?, ?, ?)`);
+    for (const item of open) add.run(p.id, p.body_version, item, quality.RULE_VERSION, text(note) || "人が確認", actor, at);
+    setStatus(conn, p, "approved", text(note) || "人が確認して承認", { actor, at, method: "manual", ruleVersion: quality.RULE_VERSION });
+    return { id: p.id, status: "approved", manuallyConfirmed: open };
+  });
+}
+
+function changeStatus(ref, to, reason, conn = getDb()) {
+  if (!["needs_review", "retired", "unreviewed"].includes(to)) throw new Error("この状態には変更できません: " + to);
+  if (to !== "unreviewed" && !text(reason)) throw new Error("理由を入れてください");
+  return tx(conn, () => {
+    const p = loadProblem(conn, ref);
+    if (p.quality_status === to) throw new Error("すでに" + QUALITY_LABELS[to] + "です");
+    setStatus(conn, p, to, text(reason) || "確認待ちに戻す");
+    if (to === "unreviewed") runChecks(conn, p.id, { actor: actorName() });
+    return { id: p.id, status: conn.prepare("SELECT quality_status s FROM problems WHERE id = ?").get(p.id).s };
+  });
+}
+
+// 修正や単元の変更の後：利用可能・修正必要だった問題は「確認待ち」に戻す（利用対象外はそのまま）。
+function afterRevision(conn, p, reason, actor, at) {
+  const fresh = conn.prepare(`${PROBLEM_SQL} WHERE p.id = ?`).get(p.id);
+  if (["approved", "needs_review"].includes(fresh.quality_status)) setStatus(conn, fresh, "unreviewed", "修正したため確認待ちに戻す：" + reason, { actor, at });
+  return runChecks(conn, p.id, { actor, at });
+}
+
+// 教材の対象学年を人が登録する（推測では登録しない）。
+function setGrade(ref, grade, reason, conn = getDb()) {
+  if (!GRADES.includes(grade)) throw new Error("学年は " + GRADES.join("・") + " のどれかで指定してください");
+  return tx(conn, () => {
+    const p = loadProblem(conn, ref);
+    const at = now(), actor = actorName();
+    const before = p.grade_status === "confirmed" ? p.material_grade : null;
+    if (before === grade) throw new Error("すでに " + grade + " で確認済みです");
+    conn.prepare("UPDATE problems SET material_grade = ?, grade_status = 'confirmed' WHERE id = ?").run(grade, p.id);
+    conn.prepare(`INSERT INTO problem_reviews (problem_id, body_version, action, from_status, to_status, reason, actor, at)
+      VALUES (?, ?, 'grade', ?, ?, ?, ?, ?)`).run(p.id, p.body_version, before, grade, text(reason) || "教材の対象学年を確認", actor, at);
+    if (before && p.quality_status === "approved") setStatus(conn, p, "unreviewed", "学年を変更したため確認待ちに戻す", { actor, at });
+    const r = runChecks(conn, p.id, { actor, at });
+    return { id: p.id, materialGrade: grade, failed: r.failed, open: r.open };
+  });
+}
+
+const EDITABLE = ["problem", "answer", "explanation", "choices", "acceptedAnswers"];
+// 問題文・正解・解説などを修正する。修正前と修正後を履歴に残し、版を1つ上げる。
+function editProblem(ref, field, value, reason, conn = getDb()) {
+  if (!EDITABLE.includes(field)) throw new Error("修正できる項目: " + EDITABLE.join("・"));
+  if (!text(reason)) throw new Error("修正の理由を入れてください");
+  return tx(conn, () => {
+    const p = loadProblem(conn, ref);
+    const old = JSON.parse(p.body);
+    const list = field === "choices" || field === "acceptedAnswers";
+    const next = { ...old, [field]: list ? String(value).split("|").map(v => v.trim()).filter(Boolean) : String(value).trim() };
+    if (!list && !next[field]) throw new Error("内容が空です");
+    if (JSON.stringify(next) === JSON.stringify(old)) throw new Error("内容が変わっていません");
+    const hash = contentHash(p.subject, { type: p.format, problem: next.problem, choices: next.choices, answer: next.answer, diagram: next.diagram });
+    const other = conn.prepare("SELECT id FROM problems WHERE content_hash = ? AND id <> ?").get(hash, p.id);
+    if (other) throw new Error("修正後の内容が別の問題と同じになります: " + other.id);
+    const at = now(), actor = actorName(), version = p.body_version + 1;
+    conn.prepare("UPDATE problems SET body = ?, content_hash = ?, body_version = ? WHERE id = ?").run(JSON.stringify(next), hash, version, p.id);
+    conn.prepare(`INSERT INTO problem_revisions (problem_id, from_version, to_version, old_body, new_body, reason, actor, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(p.id, p.body_version, version, p.body, JSON.stringify(next), text(reason), actor, at);
+    conn.prepare(`INSERT INTO problem_reviews (problem_id, body_version, action, reason, actor, at) VALUES (?, ?, 'revision', ?, ?, ?)`)
+      .run(p.id, version, field + "：" + text(reason), actor, at);
+    const r = afterRevision(conn, p, field + "を修正", actor, at);
+    return { id: p.id, version, failed: r.failed, open: r.open };
+  });
+}
+
+// 単元を付け替える（別名の登録はしない。版を1つ上げ、確認をやり直す）。
+function reclassify(ref, unitName, reason, conn = getDb()) {
+  if (!text(unitName)) throw new Error("単元名を入れてください");
+  if (!text(reason)) throw new Error("理由を入れてください");
+  return tx(conn, () => {
+    const p = loadProblem(conn, ref);
+    const { key } = cleanUnitName(unitName);
+    const alias = conn.prepare("SELECT unit_id FROM unit_aliases WHERE subject = ? AND alias_key = ?").get(p.subject, key);
+    const unitId = alias ? alias.unit_id : resolveUnit(conn, p.subject, unitName);
+    if (!unitId) throw new Error("単元名を読めませんでした");
+    if (unitId === p.unit_id) throw new Error("同じ単元です");
+    const at = now(), actor = actorName(), version = p.body_version + 1;
+    conn.prepare("UPDATE problems SET unit_id = ?, body_version = ? WHERE id = ?").run(unitId, version, p.id);
+    conn.prepare(`INSERT INTO problem_revisions (problem_id, from_version, to_version, old_unit_id, new_unit_id, reason, actor, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(p.id, p.body_version, version, p.unit_id, unitId, text(reason), actor, at);
+    conn.prepare(`INSERT INTO problem_reviews (problem_id, body_version, action, reason, actor, at) VALUES (?, ?, 'unit', ?, ?, ?)`)
+      .run(p.id, version, `${p.unit_name} → ${text(unitName)}：${text(reason)}`, actor, at);
+    const r = afterRevision(conn, p, "単元を変更", actor, at);
+    return { id: p.id, version, unit: conn.prepare("SELECT name FROM units WHERE id = ?").get(unitId).name, failed: r.failed, open: r.open };
+  });
+}
+
+// 一覧（品質の状態で絞り込める）
+function reviewList(status, conn = getDb()) {
+  const rows = conn.prepare(`${PROBLEM_SQL} WHERE p.owner_household = ? ${status ? "AND p.quality_status = ?" : ""} ORDER BY p.rowid`)
+    .all(...[household(), status].filter(Boolean));
+  return rows.map(p => ({ id: p.id, status: QUALITY_LABELS[p.quality_status], reason: p.quality_reason, subject: p.subject, unit: p.unit_name,
+    difficulty: p.difficulty, learnerGrade: p.learner_grade, materialGrade: p.material_grade, grade: GRADE_LABELS[p.grade_status],
+    version: p.body_version, problem: JSON.parse(p.body).problem }));
+}
+
+// 1問の詳細（本文・今の版の確認結果・状態の変更・修正履歴）
+function history(ref, conn = getDb()) {
+  const p = loadProblem(conn, ref);
+  return {
+    id: p.id, status: QUALITY_LABELS[p.quality_status], reason: p.quality_reason, subject: p.subject, unit: p.unit_name, unitNameRaw: p.unit_name_raw,
+    difficulty: p.difficulty, learnerGrade: p.learner_grade, materialGrade: p.material_grade, grade: GRADE_LABELS[p.grade_status],
+    shareStatus: p.share_status, version: p.body_version, body: JSON.parse(p.body),
+    checks: latestChecks(conn, p).map(c => ({ item: c.item, result: c.result, method: c.method, rule: c.rule_version, note: c.note, at: c.at })),
+    reviews: conn.prepare("SELECT action, from_status, to_status, approval_method, rule_version, reason, actor, at, body_version FROM problem_reviews WHERE problem_id = ? ORDER BY id").all(p.id),
+    revisions: conn.prepare("SELECT from_version, to_version, old_body, new_body, old_unit_id, new_unit_id, reason, actor, at FROM problem_revisions WHERE problem_id = ? ORDER BY id").all(p.id)
+      .map(r => ({ ...r, old_body: r.old_body && JSON.parse(r.old_body), new_body: r.new_body && JSON.parse(r.new_body) }))
+  };
+}
+
+// 品質のまとめ（状態別・学年別・将来の自動承認の候補数。自動承認は無効）
+function qualitySummary(conn = getDb()) {
+  const rows = conn.prepare(`${PROBLEM_SQL} WHERE p.owner_household = ?`).all(household());
+  const count = key => rows.reduce((m, p) => (m[key(p)] = (m[key(p)] || 0) + 1, m), {});
+  const candidates = rows.filter(p => {
+    const checks = latestChecks(conn, p).filter(c => c.method === "auto" && c.rule_version === quality.RULE_VERSION);
+    return checks.length && quality.summarize(checks).autoApprovalCandidate;
+  }).length;
+  return {
+    ruleVersion: quality.RULE_VERSION,
+    byQuality: Object.fromEntries(Object.entries(count(p => p.quality_status)).map(([k, n]) => [QUALITY_LABELS[k], n])),
+    byGrade: Object.fromEntries(Object.entries(count(p => p.grade_status)).map(([k, n]) => [GRADE_LABELS[k], n])),
+    usableForGradeSharing: rows.filter(p => p.quality_status === "approved" && p.grade_status === "confirmed" && p.share_status === "eligible").length,
+    autoApproval: { enabled: quality.AUTO_APPROVAL.enabled, candidates }
+  };
 }
 
 // AIの利用費用を1回の呼び出しごとに記録する（api-usage.js から呼ばれる。写真・問題文は記録しない）。
@@ -378,6 +692,7 @@ function status(conn = getDb()) {
     batches: conn.prepare(`SELECT COUNT(*) batches, COALESCE(SUM(received),0) received, COALESCE(SUM(stored_new),0) stored_new,
       COALESCE(SUM(duplicates),0) duplicates, COALESCE(SUM(pending),0) pending FROM generation_batches`).get(),
     skipped: all("SELECT j.key reason, SUM(j.value) n FROM generation_batches, json_each(generation_batches.skipped) j GROUP BY j.key"),
+    quality: qualitySummary(conn),
     costs: costs(conn)
   };
 }
@@ -435,4 +750,5 @@ function restore(src) {
 }
 
 module.exports = { SCHEMA_VERSION, cleanUnitName, shareCheck, personalInfo, open, close, getDb, recordGeneration, recordGenerationLater,
-  recordAiCost, importUsage, costs, status, backup, restore, dbPath };
+  recordAiCost, importUsage, costs, status, backup, restore, dbPath,
+  QUALITY_LABELS, checkProblems, approve, changeStatus, setGrade, editProblem, reclassify, reviewList, history, qualitySummary };

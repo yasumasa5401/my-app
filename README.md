@@ -64,6 +64,10 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 | `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` | | 英語の発音判定に使う Azure のキー（未設定だと発音判定は 503） |
 | `ENGLISH_PRACTICE_DAILY_LIMIT` | | 発音判定の1日の回数上限（既定 10） |
 | `SHARE_PORT` | | 共有デモのポート（既定 3001） |
+| `PROBLEM_BANK_DB` | | 問題データベースのファイル（既定 `MINNA_DATA_DIR/manabi.db`） |
+| `PROBLEM_BANK_HOUSEHOLD` | | 問題データベースで使う家庭の識別（既定 `home`）。サーバー側だけで決め、端末から送られた情報では決めない |
+| `PROBLEM_BANK_ACTOR` | | 品質確認コマンドで記録する確認者（既定 `operator`。氏名は入れない） |
+| `PROBLEM_BANK_JPY_PER_USD` | | AI費用の円換算（既定 150） |
 
 ---
 
@@ -77,7 +81,8 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 ├─ english-practice-server.js 英語の発音判定API（/api/english-pronunciation）と /english-assets の配信
 ├─ share-server.js            共有デモ（独立したサーバー）
 ├─ problem-bank.js            育つテストの問題データベース（SQLite）。作った問題を単元ごとに蓄積する
-├─ problem-bank-cli.js        問題データベースの登録状況の確認・バックアップ・復元
+├─ problem-bank-cli.js        問題データベースの登録状況の確認・品質確認・バックアップ・復元
+├─ problem-check.js           問題の品質をプログラムで確認するルール（算数の式・単位・選択肢・図など。AIは使わない）
 │
 ├─ index.html                 メイン画面（ホーム・きろく・問題を作る・設定）。画像はHTML内に埋め込み
 ├─ app.js                     メイン画面の処理
@@ -106,12 +111,12 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 |---|---|
 | 学習履歴（`studyHistory`）、表示モード、学習時間 | 各ブラウザの localStorage |
 | 保存した教材の写真・写真ごとのタグ（教科・単元・英語の教材分析） | 各ブラウザの IndexedDB（`rebook-materials`） |
-| 学年（`manabiGrade`）・教科書の目次（`manabiTextbooks`）・リスニングの再生速度 | 各ブラウザの localStorage |
+| 学年（`manabiGrade`。問題作成のときにすべての教科で送る）・教科書の目次（`manabiTextbooks`）・リスニングの再生速度 | 各ブラウザの localStorage |
 | おうちポイントの台帳（`ouchiPointLedger`）・付与ルールの上書き（`ouchiPointRules`、未使用なら既定値） | 各ブラウザの localStorage（**試作段階**。本番公開前にサーバー側の管理へ移す） |
 | Claude API の呼び出し記録（URL・成功／失敗・トークン数・時間のみ。写真や問題文は残さない） | サーバーの `.minna-private/api-usage.log` |
 | みんなでテストのユーザー・テスト・解答 | サーバーの `.minna-private/data.json` |
 | みんなでテストの端末内のテスト（`minnaCreatedTests`）・一覧から削除した学習記録の回（`minnaHiddenTests`） | 各ブラウザの localStorage |
-| 問題データベース（単元マスター・蓄積した問題・生成の記録・AI利用費用の記録） | サーバーの `.minna-private/manabi.db`（SQLite。場所は `PROBLEM_BANK_DB` で変更可）。バックアップは同じフォルダの `backups/` |
+| 問題データベース（単元マスター・蓄積した問題・品質確認の記録・修正履歴・生成の記録・AI利用費用の記録） | サーバーの `.minna-private/manabi.db`（SQLite。場所は `PROBLEM_BANK_DB` で変更可）。バックアップは同じフォルダの `backups/` |
 
 ---
 
@@ -184,8 +189,9 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 |---|---|---|
 | 0 | 新しいトップ画面（おうちポイント・教科の花・「勉強する」） | 完了（2026年12月18日） |
 | 1 | おうちポイント制（付与ルール・花の成長・教科別の獲得履歴・二重加算の防止と復旧） | 完了（2026年12月19日） |
-| 2-1 | 育つテスト：問題データベース（SQLite）の導入、単元マスターと単元名の統一、共有可能な問題の蓄積、重複登録の防止、登録状況の確認、AI生成費用の継続的な計測 | 基本方針は承認済み（2026年12月19日）。iPhone実機での確認待ち |
-| 2-2〜 | 蓄積した問題の再利用、数字変更による応用問題、復習問題、写真を使わない単元別学習、原価の計測 | 未着手 |
+| 2-1 | 育つテスト：問題データベース（SQLite）の導入、単元マスターと単元名の統一、共有可能な問題の蓄積、重複登録の防止、登録状況の確認、AI生成費用の継続的な計測 | 完了（2026年12月19日、iPhone実機で確認） |
+| 2-2a | 学年の管理（利用者の学年と教材の対象学年を区別）、品質の状態の管理、プログラムによる品質確認、品質確認用コマンド、既存10問の整理（出題方法は変えない） | 実装済み（2026年12月19日）。確認待ち |
+| 2-2b〜 | 蓄積した問題の再利用、写真の縮小、写真解析結果の再利用、数字変更による応用問題、復習問題、写真を使わない単元別学習 | 未着手 |
 | — | ポイントの使用・課金 | 未着手 |
 
 ### 完成状態の復元
@@ -198,6 +204,8 @@ node share-server.js        # http://localhost:3001（SHARE_PORT で変更可）
 - 保護者によるポイントの調整、ポイントの使用は未実装（台帳には `type`（獲得／使用）を用意済み）。
 - 付与ルール・花の条件を変える画面は無い（`ouchiPointRules` に設定値を保存すると反映される）。
 - iPhone 実機での画面確認は、各フェーズの承認時に実施。
+- 学年は端末ごとに1つ（`manabiGrade`）。1台の端末を兄弟で使う場合は区別できない。
+- 品質の自動確認では、解説の文章の意味の誤り（例：「26はまわりの長さの2倍」）は見つけられない。人の確認が必要。単元との一致はキーワードによる参考の確認で、面積・長さなど量の単元だけを不合格の判定に使う。
 
 ## 問題データベース（育つテスト）
 
@@ -222,6 +230,41 @@ node problem-bank-cli.js import-usage <api-usage.log> <メモ>   # 実測値と�
 node problem-bank-cli.js sample 5            # 共有可能と判定された問題の見本
 node problem-bank-cli.js backup              # バックアップ（サーバー起動中でも可）
 node problem-bank-cli.js restore <ファイル>   # 復元（サーバーを止めてから。復元前の状態も自動で保存）
+```
+
+### 学年と品質管理（フェーズ2-2a）
+
+蓄積（保存）と再利用の承認は別にしています。今の段階では出題方法は変わらず、蓄積した問題を出題に使うことはありません（再利用はフェーズ2-2b）。
+
+- **学年**：設定画面の学年（`manabiGrade`）を、問題作成のときにすべての教科で送ります。毎回の入力はありません。英語以外の教科では、AIへの指示には使わず、記録だけに使います（作られる問題は変わりません）。
+  - **利用者の学年**（`learner_grade`）と**教材の対象学年**（`material_grade`）を分けて記録します。教材の対象学年は人が確認して登録するまで未確認（`grade_status`：未登録／未確認／確認済み）で、推測では登録しません。
+  - 学年が未登録・未確認の問題は、学年別の共通出題に使いません。
+- **品質の状態**：確認待ち（`unreviewed`）・利用可能（`approved`）・修正必要（`needs_review`）・利用対象外（`retired`）。新しく保存した問題は「確認待ち」です。
+  - **「利用可能」にするのは人の承認だけ**です。承認できるのは、プログラムの確認で不合格がなく、教材の対象学年が確認済みで、共有の確認（人名など）も済んだ問題です。
+  - 承認済みの問題を修正したり、単元や学年を変えたりすると、「確認待ち」に戻ります。
+- **プログラムによる確認**（`problem-check.js`、AIは使わないので費用はかかりません）。保存するときに自動で行い、不合格があれば「修正必要」にします。
+  - 問題文：空・途中で終わっている・かっこの不一致・選択肢の数
+  - 正解：選択肢に正解があるか、同じ選択肢がないか。算数では、聞いている単位と正解の単位が合うか、正解の数を解説の式で確かめられるか
+  - 解説：算数の式（「8×8=64」「8m×8m=64m²」など）を計算し直す
+  - 単元との一致：単元ごとのキーワード（参考）。「四角形」「三角形」の「角」や「高さ」の「かさ」のように、別の言葉の一部になっている文字では判定しません。
+  - 学年との一致：教材の対象学年が確認済みか
+  - 個人情報・著作権：保存時の確認の結果（教材の本文に依存する問題は不合格）。「学校」「教室」「近くの小学校」のような一般的な言い方は共有の対象にし、「〇〇塾」「〇〇教室」のように名前が付いているかもしれないものは確認待ちにします。具体的な学校名・クラス・連絡先を含む問題は登録しません。
+  - 図と問題文：図に書いた数が問題文にあるか、長方形の縦横の比
+- **記録**：確認の方法（自動／人）・結果・日時・承認の方法・ルールのバージョン（`problem_checks`・`problem_reviews`）と、修正前と修正後の内容（`problem_revisions`）を残します。
+- **将来の自動承認**：全項目がプログラムで合格し、人の確認が必要な項目がない問題を「候補」として数えます。自動承認は無効（`problem-check.js` の `AUTO_APPROVAL`）で、現段階では状態を変えません。
+- **家庭の区別**：家庭はサーバー側（`PROBLEM_BANK_HOUSEHOLD`）で決めます。品質確認のコマンドも、その家庭の問題だけを対象にします。
+
+```bash
+node problem-bank-cli.js review [状態]                   # 一覧（unreviewed・approved・needs_review・retired で絞り込み）
+node problem-bank-cli.js show <問題ID>                   # 本文・確認結果・状態の変更・修正履歴（問題IDは先頭6文字以上）
+node problem-bank-cli.js check <問題ID|all>              # プログラムで確認し直す（共有の確認もやり直す。自動確認だけで修正必要になった問題は、不合格がなくなれば確認待ちに戻す。人が修正必要にした問題はそのまま）
+node problem-bank-cli.js set-grade <問題ID> <学年> [理由] # 教材の対象学年を登録（例：小4）
+node problem-bank-cli.js approve <問題ID> [メモ]          # 人が確認して「利用可能」にする
+node problem-bank-cli.js needs-fix <問題ID> <理由>        # 「修正必要」にする
+node problem-bank-cli.js retire <問題ID> <理由>           # 「利用対象外」にする
+node problem-bank-cli.js reopen <問題ID> [理由]           # 「確認待ち」に戻す
+node problem-bank-cli.js edit <問題ID> <項目> <内容> <理由>  # 修正（problem・answer・explanation・choices・acceptedAnswers）
+node problem-bank-cli.js reclassify <問題ID> <単元名> <理由> # 単元を付け替える
 ```
 
 ## データの削除

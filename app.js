@@ -1179,7 +1179,8 @@ const unitReview = (() => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hobby, images, displayMode: displayMode.value, subject, englishFormats, listening, difficulty, plan: unitPlan,
-          ...(subject === "english" && window.LearnerProfile?.grade() ? { grade: LearnerProfile.grade() } : {}) }),
+          // 学年（設定画面の学年）はすべての教科で送る。英語では教材分析の参考に、ほかの教科では問題の整理（記録）だけに使う。
+          ...(window.LearnerProfile?.grade() ? { grade: LearnerProfile.grade() } : {}) }),
         signal: run.controller.signal
       });
       const data = await readJsonResponse(response, "問題を作成できませんでした。");
