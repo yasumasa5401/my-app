@@ -7,14 +7,15 @@
 //   共有できるか確認できない問題（架空の人名など）は「確認待ち」として非公開のまま登録する。
 // ・AIの利用費用（トークン数と概算の金額）を、写真解析・問題生成・その他に分けて記録する。
 // ・フェーズ2-2a：利用者の学年と教材の対象学年を分けて記録し、品質の状態（確認待ち・利用可能・修正必要・利用対象外）を管理する。
-//   品質はプログラムで確認し（problem-check.js、AIは使わない）、「利用可能」にするのは人の承認だけ。出題方法はまだ変えない。
+//   品質はプログラムで確認し（problem-check.js、AIは使わない）、「利用可能」にするのは人の承認だけ。
+// ・フェーズ2-2b：人が承認した問題を家庭内で再利用し、足りない分だけAIで作る（findReusable・recordDelivery）。
 //   家庭は環境変数 PROBLEM_BANK_HOUSEHOLD（サーバー側）で決める。端末から送られた情報では決めない。
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const quality = require("./problem-check");
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const SUBJECTS = ["japanese", "math", "science", "social", "english"];
 const DIFFICULTIES = ["basic", "applied", "challenge"];
 const GRADES = ["小1", "小2", "小3", "小4", "小5", "小6", "中1", "中2", "中3", "高1", "高2", "高3"];
@@ -174,6 +175,36 @@ const MIGRATIONS = [
     at TEXT NOT NULL
   );
   CREATE INDEX problem_revisions_problem ON problem_revisions (problem_id, at);
+  `,
+  // 4：蓄積済み問題の再利用（フェーズ2-2b）
+  //   ・problem_deliveries：保存済み問題をどの家庭にいつ出題したか（未出題の問題を優先し、同じ問題の重複出題を避けるため）。
+  //   ・delivery_requests：問題作成1回ごとの内訳（保存済み問題の出題数・AI新規生成数・AI呼び出し回数・処理時間）。問題文は記録しない。
+  `
+  CREATE TABLE problem_deliveries (
+    id INTEGER PRIMARY KEY,
+    request_id TEXT NOT NULL,
+    problem_id TEXT NOT NULL REFERENCES problems(id),
+    household TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX problem_deliveries_lookup ON problem_deliveries (household, problem_id, at);
+  CREATE TABLE delivery_requests (
+    id TEXT PRIMARY KEY,
+    at TEXT NOT NULL,
+    household TEXT NOT NULL,
+    subject TEXT,
+    difficulty TEXT,
+    requested INTEGER NOT NULL,
+    from_bank INTEGER NOT NULL,
+    generated INTEGER NOT NULL,
+    ai_calls INTEGER NOT NULL,
+    lookup_ms INTEGER,
+    generation_ms INTEGER,
+    total_ms INTEGER NOT NULL,
+    reuse TEXT NOT NULL,
+    outcome TEXT NOT NULL
+  );
+  CREATE INDEX delivery_requests_at ON delivery_requests (at);
   `
 ];
 
@@ -393,6 +424,150 @@ function recordGenerationLater(input) {
       console.error("問題データベースへの蓄積に失敗しました（問題作成は完了しています）:", error.code || error.message);
     }
   });
+}
+
+// ===== 蓄積済み問題の再利用（フェーズ2-2b） =====
+// ・家庭内だけで再利用する（家庭はサーバー側の PROBLEM_BANK_HOUSEHOLD で決める。端末から送られた情報では決めない）。
+// ・使えるのは、人が承認した「利用可能」で、共有条件を満たし（eligible）、教材の対象学年が確認済みの問題だけ。
+// ・学年（教材の対象学年＝利用者の学年）・教科・単元・難易度・表示モードが一致するものを探す。
+// ・国語・リスニング・趣味入り・英語（出題形式と教材の範囲を記録していないため）は対象外。学年・難易度がないときも再利用しない。
+// ・未出題の問題を優先し、次に前回の出題から時間がたった問題を使う。同じ回で同じ問題は出さない。前回の問題（端末が送る既出の問題）も除く。
+// ・失敗したら再利用せず、従来どおり全問をAIで作る（問題作成には影響させない）。
+const REUSE_LABELS = { listening: "リスニング", japanese: "国語", english: "英語", subject: "教科不明", hobby: "趣味入り", no_grade: "学年未設定",
+  no_difficulty: "難易度なし", no_plan: "単元構成なし", db_unavailable: "DBを使えない", db_error: "DBの処理に失敗" };
+function reuseBlocker({ subject, listening, hobby, grade, difficulty, plan }) {
+  if (listening) return "listening";
+  if (subject === "japanese") return "japanese";
+  if (subject === "english") return "english";
+  if (!SUBJECTS.includes(subject)) return "subject";
+  if (personalHobby(hobby)) return "hobby";
+  if (!GRADES.includes(grade)) return "no_grade";
+  if (!DIFFICULTIES.includes(difficulty)) return "no_difficulty";
+  if (!Array.isArray(plan) || !plan.length) return "no_plan";
+  return null;
+}
+
+// 端末が送る「前回と違う問題を…既出の問題：[...]」から、前回出した問題文を取り出す（除外にだけ使う）。
+function previousProblems(hobby) {
+  const tail = String(hobby || "").split("\n前回と違う問題を")[1] || "";
+  const at = tail.indexOf("既出の問題：");
+  if (at < 0) return [];
+  try { const list = JSON.parse(tail.slice(at + "既出の問題：".length)); return Array.isArray(list) ? list.map(v => text(v).slice(0, 200)) : []; }
+  catch { return []; }
+}
+
+// 単元名から単元を探す（探すだけで、新しい単元は作らない）。
+function findUnit(conn, subject, raw) {
+  const { key } = cleanUnitName(raw);
+  if (!key) return null;
+  const alias = conn.prepare("SELECT unit_id FROM unit_aliases WHERE subject = ? AND alias_key = ?").get(subject, key);
+  if (alias) return alias.unit_id;
+  const unit = conn.prepare("SELECT id FROM units WHERE subject = ? AND name_key = ?").get(subject, key);
+  return unit ? unit.id : null;
+}
+
+const EMPTY_DIAGRAM = { description: "", lines: [], circles: [], labels: [] };
+// 出題の直前にもプログラムで確かめる（AIは使わない）。個人情報・共有条件・自動確認の不合格があれば使わない。
+function stillUsable(p) {
+  const body = JSON.parse(p.body);
+  if (personalInfo(body).length || shareCheck(p.subject, body).length) return false;
+  return !quality.summarize(quality.checkProblem(checkInput(p))).failed.length;
+}
+
+// 単元ごとに再利用できる問題を探す。plan は [{ unit, count }]。戻り値の perUnit は単元の順に問題（出題用の形）の配列。
+function findReusable({ subject, listening, hobby, grade, difficulty, displayMode, plan }, conn = getDb()) {
+  const started = Date.now();
+  const blocker = reuseBlocker({ subject, listening, hobby, grade, difficulty, plan });
+  const none = reason => ({ blocker: reason, perUnit: (plan || []).map(() => []), ids: [], lookupMs: Date.now() - started });
+  if (blocker) return none(blocker);
+  if (!conn) return none("db_unavailable");
+  try {
+    const owner = household();
+    const exclude = new Set(previousProblems(hobby));
+    const mode = typeof displayMode === "string" ? displayMode.slice(0, 20) : "";
+    const query = conn.prepare(`SELECT p.*, u.name unit_name,
+      (SELECT COUNT(*) FROM problem_deliveries d WHERE d.problem_id = p.id AND d.household = ?) AS times,
+      (SELECT MAX(d.at) FROM problem_deliveries d WHERE d.problem_id = p.id AND d.household = ?) AS last_at
+      FROM problems p JOIN units u ON u.id = p.unit_id
+      WHERE p.owner_household = ? AND p.subject = ? AND p.unit_id = ? AND p.difficulty = ? AND p.material_grade = ?
+        AND p.grade_status = 'confirmed' AND p.quality_status = 'approved' AND p.share_status = 'eligible' AND COALESCE(p.display_mode, '') = ?
+      ORDER BY times, COALESCE(last_at, ''), p.created_at, p.id`);
+    const used = new Set();
+    const seenText = new Set();
+    const perUnit = plan.map(u => {
+      const unitId = findUnit(conn, subject, u.unit);
+      if (!unitId) return [];
+      const picked = [];
+      for (const p of query.all(owner, owner, owner, subject, unitId, difficulty, grade, mode)) {
+        if (picked.length >= u.count) break;
+        const body = JSON.parse(p.body);
+        const key = text(body.problem).slice(0, 200);
+        if (used.has(p.id) || seenText.has(key) || exclude.has(key) || !stillUsable(p)) continue;
+        used.add(p.id); seenText.add(key);
+        picked.push({ id: p.id, question: { type: p.format, problem: body.problem, unit: u.unit, diagram: body.diagram || EMPTY_DIAGRAM,
+          choices: body.choices || [], answer: body.answer, acceptedAnswers: body.acceptedAnswers || [], explanation: body.explanation || "" } });
+      }
+      return picked;
+    });
+    return { blocker: null, perUnit: perUnit.map(list => list.map(x => x.question)), ids: perUnit.flat().map(x => x.id), lookupMs: Date.now() - started };
+  } catch (error) {
+    console.error("保存済み問題の検索に失敗しました（すべてAIで作ります）:", error.code || error.message);
+    return none("db_error");
+  }
+}
+
+// 問題作成1回ごとの内訳を記録する。出題できたとき（outcome = ok）だけ、使った保存済み問題を「出題済み」にする。
+function recordDelivery({ requestId, subject, difficulty, requested, bankIds = [], generated = 0, aiCalls = 0, lookupMs = null, generationMs = null,
+  totalMs, reuse, outcome }, conn = getDb()) {
+  if (!conn) return null;
+  const at = now(), owner = household();
+  return tx(conn, () => {
+    const ids = outcome === "ok" ? bankIds : [];
+    conn.prepare(`INSERT INTO delivery_requests (id, at, household, subject, difficulty, requested, from_bank, generated, ai_calls, lookup_ms, generation_ms,
+      total_ms, reuse, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(requestId, at, owner, SUBJECTS.includes(subject) ? subject : null,
+      DIFFICULTIES.includes(difficulty) ? difficulty : null, Number(requested) || 0, ids.length, outcome === "ok" ? Number(generated) || 0 : 0,
+      Number(aiCalls) || 0, lookupMs, generationMs, Math.round(Number(totalMs) || 0), reuse || "used", outcome);
+    const add = conn.prepare("INSERT INTO problem_deliveries (request_id, problem_id, household, at) VALUES (?, ?, ?, ?)");
+    for (const id of ids) add.run(requestId, id, owner, at);
+    const event = conn.prepare("INSERT INTO delivery_events (at, household, subject, kind, count) VALUES (?, ?, ?, ?, ?)");
+    if (ids.length) event.run(at, owner, SUBJECTS.includes(subject) ? subject : null, "bank", ids.length);
+    if (outcome === "ok" && generated > 0) event.run(at, owner, SUBJECTS.includes(subject) ? subject : null, "ai_generated", generated);
+    return { requestId, fromBank: ids.length };
+  });
+}
+
+// 応答を返した後で記録する（失敗しても問題作成には影響させない）。
+function recordDeliveryLater(input) {
+  setImmediate(() => {
+    try { recordDelivery(input); } catch (error) {
+      console.error("出題の記録に失敗しました（問題作成は完了しています）:", error.code || error.message);
+    }
+  });
+}
+
+// 原価管理：再利用の集計（再利用を始めてからの期間）。1問あたりの平均AI原価は、写真解析と問題生成の費用を出題した問題数で割る。
+function deliverySummary(conn = getDb()) {
+  if (!conn) return null;
+  const r = conn.prepare(`SELECT COUNT(*) requests, MIN(at) since, COALESCE(SUM(from_bank),0) from_bank, COALESCE(SUM(generated),0) generated,
+    COALESCE(SUM(ai_calls),0) ai_calls, SUM(outcome = 'ok' AND ai_calls = 0) without_ai, SUM(outcome <> 'ok') failed,
+    AVG(CASE WHEN outcome = 'ok' THEN total_ms END) avg_ms, AVG(CASE WHEN outcome = 'ok' AND ai_calls = 0 THEN total_ms END) avg_ms_bank_only,
+    AVG(CASE WHEN outcome = 'ok' AND ai_calls > 0 THEN total_ms END) avg_ms_with_ai, AVG(lookup_ms) avg_lookup_ms FROM delivery_requests`).get();
+  const reasons = conn.prepare("SELECT reuse, COUNT(*) n FROM delivery_requests GROUP BY reuse ORDER BY n DESC").all()
+    .map(x => ({ reason: x.reuse === "used" ? "再利用の対象" : REUSE_LABELS[x.reuse] || x.reuse, n: x.n }));
+  const rate = jpyPerUsd();
+  const money = usd => ({ usd: Math.round(usd * 1e6) / 1e6, yen: Math.round(usd * rate * 100) / 100 });
+  const cost = purpose => r.since ? conn.prepare("SELECT COALESCE(SUM(cost_usd),0) usd FROM ai_costs WHERE note IS NULL AND purpose = ? AND at >= ?").get(purpose, r.since).usd : 0;
+  const delivered = r.from_bank + r.generated;
+  const photo = cost("photo_analysis"), generation = cost("problem_generation");
+  const ms = v => v === null || v === undefined ? null : Math.round(v);
+  return {
+    since: r.since, requests: r.requests, failed: r.failed || 0,
+    fromBank: r.from_bank, generated: r.generated, reuseRate: delivered ? Math.round(r.from_bank / delivered * 1000) / 10 : null,
+    aiCalls: r.ai_calls, requestsWithoutAi: r.without_ai || 0, reuseTarget: reasons,
+    photoAnalysisCost: money(photo), problemGenerationCost: money(generation),
+    perDeliveredProblem: delivered ? money((photo + generation) / delivered) : null,
+    timeMs: { average: ms(r.avg_ms), bankOnly: ms(r.avg_ms_bank_only), withAi: ms(r.avg_ms_with_ai), lookup: ms(r.avg_lookup_ms) }
+  };
 }
 
 // ===== 品質管理（フェーズ2-2a） =====
@@ -693,7 +868,8 @@ function status(conn = getDb()) {
       COALESCE(SUM(duplicates),0) duplicates, COALESCE(SUM(pending),0) pending FROM generation_batches`).get(),
     skipped: all("SELECT j.key reason, SUM(j.value) n FROM generation_batches, json_each(generation_batches.skipped) j GROUP BY j.key"),
     quality: qualitySummary(conn),
-    costs: costs(conn)
+    costs: costs(conn),
+    delivery: deliverySummary(conn)
   };
 }
 
@@ -712,6 +888,7 @@ function costs(conn = getDb()) {
     today: costSummary(conn, `note IS NULL AND ${jstDay} = '${today}'`),
     aiGeneratedProblems: made,
     perProblem: perProblemUsd === null ? null : { usd: Math.round(perProblemUsd * 1e6) / 1e6, yen: Math.round(perProblemUsd * jpyPerUsd() * 100) / 100 },
+    delivery: deliverySummary(conn),
     measurements: conn.prepare(`SELECT at, route, model, input_tokens, output_tokens, cost_usd usd, note FROM ai_costs WHERE note IS NOT NULL ORDER BY at`).all()
       .map(r => ({ ...r, yen: Math.round((r.usd || 0) * jpyPerUsd() * 100) / 100 }))
   };
@@ -751,4 +928,5 @@ function restore(src) {
 
 module.exports = { SCHEMA_VERSION, cleanUnitName, shareCheck, personalInfo, open, close, getDb, recordGeneration, recordGenerationLater,
   recordAiCost, importUsage, costs, status, backup, restore, dbPath,
+  findReusable, recordDelivery, recordDeliveryLater, deliverySummary,
   QUALITY_LABELS, checkProblems, approve, changeStatus, setGrade, editProblem, reclassify, reviewList, history, qualitySummary };

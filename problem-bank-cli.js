@@ -1,7 +1,7 @@
 "use strict";
 // 問題データベース（育つテスト）の確認・バックアップ・復元。
 //   node problem-bank-cli.js status            登録状況（件数・単元別・確認待ち・重複・AI費用。問題文は表示しない）
-//   node problem-bank-cli.js costs             AI費用だけ（写真解析・問題生成・その他、1問あたりの平均、記録した実測値）
+//   node problem-bank-cli.js costs             AI費用（写真解析・問題生成・その他、1問あたりの平均、記録した実測値）と再利用の集計（保存済み問題の出題数・AI新規生成数・再利用率・処理時間）
 //   node problem-bank-cli.js import-usage <api-usage.log> [メモ]  実測値として費用の記録を取り込む（同じ行は二度取り込まない）
 //   node problem-bank-cli.js sample [件数]      共有可能と判定された問題の見本
 //   node problem-bank-cli.js backup [保存先]     バックアップ（サーバー起動中でも可）
