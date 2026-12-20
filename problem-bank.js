@@ -10,12 +10,18 @@
 //   品質はプログラムで確認し（problem-check.js、AIは使わない）、「利用可能」にするのは人の承認だけ。
 // ・フェーズ2-2b：人が承認した問題を家庭内で再利用し、足りない分だけAIで作る（findReusable・recordDelivery）。
 //   家庭は環境変数 PROBLEM_BANK_HOUSEHOLD（サーバー側）で決める。端末から送られた情報では決めない。
+// ・フェーズ2-3a：数字変更による自動出題のテンプレート（problem-template.js で生成、template-check.js で検証）を管理する。
+//   テンプレートは元の問題とは別に人が承認する。この段階では出題には使わない。
+//   データベースの版5（テンプレートの表）への移行は、テンプレートの管理コマンドを実行したときだけ行う（サーバーは版4のまま使う）。
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const quality = require("./problem-check");
 
-const SCHEMA_VERSION = 4;
+// SCHEMA_VERSION：このプログラムが扱える最新の版。APP_SCHEMA_VERSION：サーバーが起動時に移行する版。
+// フェーズ2-3aでは、テンプレートの管理コマンドを使ったときだけ版5に移行する（本番DBを勝手に移行しない）。
+const SCHEMA_VERSION = 5;
+const APP_SCHEMA_VERSION = 4;
 const SUBJECTS = ["japanese", "math", "science", "social", "english"];
 const DIFFICULTIES = ["basic", "applied", "challenge"];
 const GRADES = ["小1", "小2", "小3", "小4", "小5", "小6", "中1", "中2", "中3", "高1", "高2", "高3"];
@@ -205,6 +211,95 @@ const MIGRATIONS = [
     outcome TEXT NOT NULL
   );
   CREATE INDEX delivery_requests_at ON delivery_requests (at);
+  `,
+  // 5：数字変更による自動出題（フェーズ2-3a）
+  //   ・problem_templates：テンプレート（種類・元の問題・数字の範囲・状態）。版ごとに1行。承認した版の内容は変えない。
+  //     生成処理・生成条件・検証処理・品質確認ルールの4つの指紋を記録し、どれかが今のプログラムと違えば使わない（再検証と人の再承認が必要）。
+  //   ・template_reviews：テンプレートの品質確認と承認の履歴（元の問題の承認とは別）。
+  //   ・template_instances：テンプレートから実際に出題した問題（数字の組・本文・検証結果）。数字の組み合わせを前もって全部は保存しない。
+  //   ・template_deliveries：テンプレートから作った問題をどの家庭にいつ出題したか。
+  //   ・delivery_requests：テンプレートから出した数・再出題した保存済み問題の数・テンプレートの生成時間を追加。
+  `
+  CREATE TABLE problem_templates (
+    id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    family TEXT NOT NULL,
+    household TEXT NOT NULL,
+    source_problem_id TEXT NOT NULL REFERENCES problems(id),
+    subject TEXT NOT NULL,
+    unit_id INTEGER NOT NULL REFERENCES units(id),
+    material_grade TEXT NOT NULL,
+    difficulty TEXT NOT NULL,
+    display_mode TEXT,
+    format TEXT NOT NULL CHECK (format IN ('choice','text')),
+    category TEXT NOT NULL,
+    spec TEXT NOT NULL,
+    generator_version INTEGER NOT NULL,
+    generator_fingerprint TEXT NOT NULL,
+    spec_fingerprint TEXT NOT NULL,
+    checker_version TEXT NOT NULL,
+    checker_fingerprint TEXT NOT NULL,
+    rule_version TEXT NOT NULL,
+    rule_fingerprint TEXT NOT NULL,
+    candidates INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft','approved','retired')),
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    approved_by TEXT,
+    approved_at TEXT,
+    retired_at TEXT,
+    PRIMARY KEY (id, version)
+  );
+  CREATE INDEX problem_templates_lookup ON problem_templates (household, subject, unit_id, material_grade, difficulty, status);
+  CREATE TABLE template_reviews (
+    id INTEGER PRIMARY KEY,
+    template_id TEXT NOT NULL,
+    template_version INTEGER NOT NULL,
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    generator_fingerprint TEXT NOT NULL,
+    spec_fingerprint TEXT NOT NULL,
+    checker_version TEXT NOT NULL,
+    checker_fingerprint TEXT NOT NULL,
+    rule_fingerprint TEXT NOT NULL,
+    checked INTEGER,
+    passed INTEGER,
+    failed INTEGER,
+    reason TEXT,
+    actor TEXT NOT NULL,
+    at TEXT NOT NULL,
+    FOREIGN KEY (template_id, template_version) REFERENCES problem_templates(id, version)
+  );
+  CREATE INDEX template_reviews_template ON template_reviews (template_id, template_version, at);
+  CREATE TABLE template_instances (
+    id TEXT PRIMARY KEY,
+    template_id TEXT NOT NULL,
+    template_version INTEGER NOT NULL,
+    household TEXT NOT NULL,
+    params TEXT NOT NULL,
+    param_key TEXT NOT NULL,
+    calc_keys TEXT NOT NULL,
+    content_hash TEXT NOT NULL,
+    body TEXT NOT NULL,
+    validation TEXT NOT NULL,
+    generator_fingerprint TEXT NOT NULL,
+    checker_version TEXT NOT NULL,
+    rule_version TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (household, template_id, template_version, param_key),
+    FOREIGN KEY (template_id, template_version) REFERENCES problem_templates(id, version)
+  );
+  CREATE TABLE template_deliveries (
+    id INTEGER PRIMARY KEY,
+    request_id TEXT NOT NULL,
+    instance_id TEXT NOT NULL REFERENCES template_instances(id),
+    household TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
+  CREATE INDEX template_deliveries_lookup ON template_deliveries (household, instance_id, at);
+  ALTER TABLE delivery_requests ADD COLUMN from_template INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE delivery_requests ADD COLUMN from_bank_repeat INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE delivery_requests ADD COLUMN template_ms INTEGER;
   `
 ];
 
@@ -243,10 +338,10 @@ function cleanUnitName(raw) {
 let db = null;
 let disabled = false;
 
-function migrate(conn) {
+function migrate(conn, target = APP_SCHEMA_VERSION) {
   const version = conn.prepare("PRAGMA user_version").get().user_version;
   if (version > SCHEMA_VERSION) throw new Error("problem bank schema is newer than this app");
-  for (let v = version; v < SCHEMA_VERSION; v++) {
+  for (let v = version; v < Math.min(target, SCHEMA_VERSION); v++) {
     conn.exec("BEGIN");
     try {
       conn.exec(MIGRATIONS[v]);
@@ -271,12 +366,12 @@ function seedUnits(conn) {
   }
 }
 
-function open(file = dbPath()) {
+function open(file = dbPath(), target = APP_SCHEMA_VERSION) {
   const { DatabaseSync } = require("node:sqlite");
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const conn = new DatabaseSync(file);
   conn.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;");
-  migrate(conn);
+  migrate(conn, target);
   try { fs.chmodSync(file, 0o600); } catch { /* Windowsでは無視 */ }
   return conn;
 }
@@ -926,7 +1021,383 @@ function restore(src) {
   return { restored: target, previousBackup: before };
 }
 
-module.exports = { SCHEMA_VERSION, cleanUnitName, shareCheck, personalInfo, open, close, getDb, recordGeneration, recordGenerationLater,
+// ───────────────────────────────────────────────────────────────
+// 数字変更による自動出題のテンプレート（フェーズ2-3a）。AIは使わない。この段階では出題には使わない。
+// ・作れる問題はすべて検証処理（template-check.js）と、保存時と同じ個人情報・共有の確認を通す。1つでも通らなければ承認できない。
+// ・4つの指紋（生成処理・生成条件・検証処理・品質確認ルール）を承認のときに記録する。どれかが今のプログラムや保存した設定と違えば、
+//   承認済みでも使わない。新しい版を作り（template-revise）、全組み合わせを検証し直して、人が再承認してから使う。
+const templates = require("./problem-template");
+const templateCheck = require("./template-check");
+const TEMPLATE_STATUS_LABELS = { draft: "下書き（未承認）", approved: "承認済み", retired: "使用終了" };
+// 指紋：プログラムの中身から計算する（改行コードの違いでは変わらない）。
+const fingerprintOf = parts => createHash("sha256").update(parts.map(String).join("\n").replace(/\r\n/g, "\n")).digest("hex").slice(0, 16);
+const readSource = file => fs.readFileSync(path.join(__dirname, file), "utf8");
+// 検証処理：template-check.js と、個人情報・共有の確認（このファイルの関数）。
+const checkerFingerprint = () => fingerprintOf([readSource("template-check.js"), validateTemplateProblem, personalInfo, shareCheck, namedSchoolLike, GENERIC_BEFORE_SCHOOL, text]);
+// 品質確認ルール：problem-check.js。
+const ruleFingerprint = () => fingerprintOf([readSource("problem-check.js")]);
+const currentFingerprints = family => ({ generator: templates.fingerprint(family), checker: checkerFingerprint(), rule: ruleFingerprint() });
+const templateId = family => household() === "home" ? `tpl_${family}` : `tpl_${family}_${household()}`;
+
+// 読むだけの接続（移行しない）。版4のDBでも、問題の一覧と元の問題は読める。
+function readOnlyDb(file = dbPath()) {
+  const { DatabaseSync } = require("node:sqlite");
+  if (!fs.existsSync(file)) throw new Error("problem bank file not found");
+  return new DatabaseSync(file, { readOnly: true });
+}
+const versionOf = conn => conn.prepare("PRAGMA user_version").get().user_version;
+const hasTemplates = conn => versionOf(conn) >= 5;
+
+// テンプレートを書き込むときの接続：版5に移行する。移行の前に自動でバックアップを作る。
+function templateDb(file = dbPath()) {
+  let before = null;
+  if (fs.existsSync(file)) {
+    const ro = readOnlyDb(file);
+    let version;
+    try { version = versionOf(ro); } finally { ro.close(); }
+    if (version >= 1 && version < 5) {
+      const conn = open(file);
+      // 同じ秒に作ったバックアップと名前が重ならないよう、重なるときは番号を付ける。
+      const base = path.join(path.dirname(file), "backups", `before-v5-migration-${stamp()}`);
+      let dest = base + ".db";
+      for (let i = 2; fs.existsSync(dest); i++) dest = `${base}-${i}.db`;
+      try { before = backup(dest, conn); } finally { conn.close(); }
+    }
+  }
+  const conn = open(file, SCHEMA_VERSION);
+  return { conn, migrationBackup: before };
+}
+
+// 1問を検証する：template-check.js の検証に、保存時と同じ個人情報・共有の確認を加える。
+function validateTemplateProblem(subject, unitName, generated) {
+  const result = templateCheck.validate({ body: generated.body, format: generated.format, unit: unitName, subject });
+  const personal = personalInfo(generated.body), share = shareCheck(subject, generated.body);
+  const items = [...result.items, { item: "privacy", ok: !personal.length && !share.length,
+    note: personal.length || share.length ? "個人情報・共有できない内容：" + [...personal, ...share].join("・") : "個人情報・教材の本文なし" }];
+  const calcSame = result.solved && JSON.stringify(result.solved.calcKeys) === JSON.stringify([...new Set(generated.calcKeys)].sort());
+  items.push({ item: "independent_recalc", ok: Boolean(calcSame), note: calcSame ? "生成側と検証側で、計算の中身が一致" : "生成側と検証側で、計算の中身が違う" });
+  return { ok: items.every(i => i.ok), items, solved: result.solved, checkerVersion: result.checkerVersion };
+}
+
+// 同じ単元の既存の問題（文が同じもの・同じ種類で同じ計算のもの）を、検証処理で読み取って集める。
+function existingInUnit(conn, unitId) {
+  const rows = conn.prepare("SELECT id, subject, format, body, quality_status FROM problems WHERE unit_id = ? AND owner_household = ?").all(unitId, household());
+  const hashes = new Set(), calcs = new Map();
+  for (const r of rows) {
+    const body = JSON.parse(r.body);
+    hashes.add(contentHash(r.subject, { ...body, type: r.format }));
+    const solved = templateCheck.solve(body);
+    if (solved && !solved.unreadable) {
+      const key = `${solved.what}|${r.format}|${[...new Set(solved.calc)].sort().join(",")}`;
+      if (!calcs.has(key)) calcs.set(key, []);
+      calcs.get(key).push(r.id);
+    }
+  }
+  return { hashes, calcs };
+}
+
+// テンプレートの種類1つについて、作れる問題をすべて作って検証し、重複を除いた数を数える。DBには書き込まない。
+function evaluateFamily(conn, family, spec = templates.defaultSpec(family)) {
+  const f = templates.FAMILIES[family];
+  const source = conn.prepare(`${PROBLEM_SQL} WHERE p.id = ? AND p.owner_household = ?`).get(f.source, household()) || null;
+  const unitName = source ? source.unit_name : "大きな面積の単位";
+  const subject = source ? source.subject : "math";
+  const existing = source ? existingInUnit(conn, source.unit_id) : { hashes: new Set(), calcs: new Map() };
+  const all = templates.candidates(spec);
+  const unique = templates.uniqueCandidates(spec);
+  const rows = unique.map(c => {
+    const g = templates.generate(spec, c.params);
+    const v = validateTemplateProblem(subject, unitName, g);
+    const hash = contentHash(subject, { ...g.body, type: g.format });
+    const calcKey = v.solved ? `${v.solved.what}|${g.format}|${v.solved.calcKeys.join(",")}` : null;
+    return { c, g, v, sameText: existing.hashes.has(hash), sameCalc: calcKey && existing.calcs.has(calcKey) ? existing.calcs.get(calcKey) : null };
+  });
+  // 重複のない全組み合わせの検証に加えて、入れ替えた組（6×9と9×6など）もすべて検証する。
+  const uniqueParams = new Set(unique.map(c => JSON.stringify(c.params)));
+  const variants = all.filter(c => !uniqueParams.has(JSON.stringify(c.params))).map(c => validateTemplateProblem(subject, unitName, templates.generate(spec, c.params)));
+  const failed = rows.filter(r => !r.v.ok);
+  return {
+    family, f, spec, source, unitName, subject, rows,
+    counts: {
+      combinations: all.length,
+      unique: unique.length,
+      validated: all.length,
+      passed: rows.filter(r => r.v.ok).length + variants.filter(v => v.ok).length,
+      failed: failed.length + variants.filter(v => !v.ok).length,
+      sameTextAsExisting: rows.filter(r => r.sameText).length,
+      sameCalcAsExisting: rows.filter(r => !r.sameText && r.sameCalc).length,
+      available: rows.filter(r => r.v.ok && !r.sameText && !r.sameCalc).length
+    },
+    failures: [...failed.map(r => ({ params: r.c.params, items: r.v.items.filter(i => !i.ok) })),
+      ...variants.map((v, i) => ({ v, i })).filter(x => !x.v.ok).map(x => ({ items: x.v.items.filter(i => !i.ok) }))]
+  };
+}
+
+// 生成可能数の集計（重複除外後）。読むだけ。
+function templateCounts(conn) {
+  const out = Object.keys(templates.FAMILIES).map(family => {
+    const e = evaluateFamily(conn, family);
+    return { family, title: e.f.title, category: e.f.category, ...e.counts };
+  });
+  const sum = key => out.reduce((n, r) => n + r[key], 0);
+  return { families: out, total: { combinations: sum("combinations"), unique: sum("unique"), failed: sum("failed"),
+    sameTextAsExisting: sum("sameTextAsExisting"), sameCalcAsExisting: sum("sameCalcAsExisting"), available: sum("available") },
+    notTemplated: templates.NOT_TEMPLATED };
+}
+
+const templateRows = (conn, id) => conn.prepare("SELECT * FROM problem_templates WHERE id = ? ORDER BY version").all(id);
+function findTemplate(conn, ref) {
+  const key = String(ref || "").trim();
+  const id = /^[A-L]$/.test(key) ? templateId(key) : key;
+  const rows = templateRows(conn, id).filter(r => r.household === household());
+  if (!rows.length) throw new Error("テンプレートが見つかりません: " + key);
+  return rows;
+}
+// 使えるかどうか：承認済みで、承認したときの生成処理の指紋が今のプログラムと同じであること。
+// 4つの指紋のどれかが違えば使わない（承認済みでも止める）。
+function templateUsable(t) {
+  if (t.status !== "approved") return { usable: false, reason: TEMPLATE_STATUS_LABELS[t.status] };
+  if (!templates.FAMILIES[t.family]) return { usable: false, reason: "生成処理が見つからない" };
+  const now_ = currentFingerprints(t.family);
+  const changed = [];
+  if (now_.generator !== t.generator_fingerprint) changed.push("生成処理");
+  if (templates.specFingerprint(t.spec) !== t.spec_fingerprint) changed.push("生成条件");
+  if (now_.checker !== t.checker_fingerprint) changed.push("検証処理");
+  if (now_.rule !== t.rule_fingerprint) changed.push("品質確認ルール");
+  if (changed.length) return { usable: false, reason: changed.join("・") + "が変わったため使用停止（再検証と再承認が必要）", changed };
+  return { usable: true, reason: "利用可能" };
+}
+
+// 元の問題の確認：承認済み・共有可能・学年が確認済みで、テンプレートで同じ数字にすると同じ問題文・正解・選択肢になること。
+function checkSource(conn, family, sourceRef) {
+  const p = sourceRef ? loadProblem(conn, sourceRef) : conn.prepare(`${PROBLEM_SQL} WHERE p.id = ? AND p.owner_household = ?`).get(templates.FAMILIES[family].source, household());
+  if (!p) throw new Error("元の問題が見つかりません");
+  if (p.quality_status !== "approved") throw new Error("元の問題が「利用可能」ではありません");
+  if (p.share_status !== "eligible") throw new Error("元の問題が共有可能ではありません");
+  if (p.grade_status !== "confirmed" || !p.material_grade) throw new Error("元の問題の学年が確認済みではありません");
+  if (p.format !== templates.FAMILIES[family].format) throw new Error("元の問題と答え方（形式）が違います");
+  const body = JSON.parse(p.body);
+  const spec = templates.defaultSpec(family);
+  const sorted = list => JSON.stringify((list || []).map(text).sort());
+  const match = templates.candidates(spec).map(c => templates.generate(spec, c.params))
+    .find(g => text(g.body.problem) === text(body.problem) && text(g.body.answer) === text(body.answer) && sorted(g.body.choices) === sorted(body.choices));
+  if (!match) throw new Error("元の問題とテンプレートの問題文・正解・選択肢が一致しません");
+  return { p, match };
+}
+
+function addTemplateReview(conn, t, from, to, reason, counts, at) {
+  conn.prepare(`INSERT INTO template_reviews (template_id, template_version, from_status, to_status, generator_fingerprint, spec_fingerprint, checker_version,
+    checker_fingerprint, rule_fingerprint, checked, passed, failed, reason, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(t.id, t.version, from, to, t.generator_fingerprint, t.spec_fingerprint, t.checker_version, t.checker_fingerprint, t.rule_fingerprint,
+      counts?.validated ?? null, counts?.passed ?? null, counts?.failed ?? null, reason ? text(reason) : null, actorName(), at);
+}
+
+function insertTemplate(conn, family, version, p, e, at) {
+  const t = {
+    id: templateId(family), version, family, household: household(), source_problem_id: p.id, subject: p.subject, unit_id: p.unit_id,
+    material_grade: p.material_grade, difficulty: p.difficulty, display_mode: p.display_mode, format: templates.FAMILIES[family].format,
+    category: templates.FAMILIES[family].category, spec: JSON.stringify(e.spec), generator_version: templates.FAMILIES[family].version,
+    generator_fingerprint: templates.fingerprint(family), spec_fingerprint: templates.specFingerprint(e.spec),
+    checker_version: templateCheck.CHECKER_VERSION, checker_fingerprint: checkerFingerprint(),
+    rule_version: quality.RULE_VERSION, rule_fingerprint: ruleFingerprint(),
+    candidates: e.counts.available, status: "draft", created_by: actorName(), created_at: at
+  };
+  const cols = Object.keys(t);
+  conn.prepare(`INSERT INTO problem_templates (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`).run(...cols.map(c => t[c]));
+  return t;
+}
+
+// テンプレートを作る（下書き）。同じ種類で下書きか承認済みのものがあれば作らない（作り直しは reviseTemplate）。
+function createTemplate(family, sourceRef, note) {
+  if (!templates.FAMILIES[family]) throw new Error("テンプレートの種類は A〜L で指定してください");
+  const { conn, migrationBackup } = templateDb();
+  try {
+    return tx(conn, () => {
+      const active = templateRows(conn, templateId(family)).filter(r => r.status !== "retired");
+      if (active.length) throw new Error("この種類のテンプレートはすでにあります（作り直すときは template-revise）");
+      const { p } = checkSource(conn, family, sourceRef);
+      const e = evaluateFamily(conn, family);
+      const at = now();
+      const version = (templateRows(conn, templateId(family)).at(-1)?.version || 0) + 1;
+      const t = insertTemplate(conn, family, version, p, e, at);
+      addTemplateReview(conn, t, null, "draft", note || "作成", e.counts, at);
+      return { id: t.id, version, status: TEMPLATE_STATUS_LABELS.draft, source: p.id, fingerprint: t.generator_fingerprint, counts: e.counts, migrationBackup };
+    });
+  } finally { conn.close(); }
+}
+
+// 新しい版を作る（生成処理や範囲を変えたとき）。新しい版は下書きで、承認するまで使わない。
+function reviseTemplate(ref, reason) {
+  const { conn, migrationBackup } = templateDb();
+  try {
+    return tx(conn, () => {
+      const rows = findTemplate(conn, ref);
+      const last = rows.at(-1);
+      if (last.status === "draft") throw new Error("下書きの版がすでにあります");
+      const { p } = checkSource(conn, last.family, last.source_problem_id);
+      const e = evaluateFamily(conn, last.family);
+      const at = now();
+      const t = insertTemplate(conn, last.family, last.version + 1, p, e, at);
+      addTemplateReview(conn, t, null, "draft", reason || "新しい版", e.counts, at);
+      return { id: t.id, version: t.version, status: TEMPLATE_STATUS_LABELS.draft, fingerprint: t.generator_fingerprint, counts: e.counts, migrationBackup };
+    });
+  } finally { conn.close(); }
+}
+
+// 承認：最新の下書きの版について、作れる問題をすべて検証し直し、1つでも不合格があれば承認しない。
+// 承認すると、同じテンプレートの前の承認済みの版は使用終了にする。
+function approveTemplate(ref, note) {
+  const { conn, migrationBackup } = templateDb();
+  try {
+    return tx(conn, () => {
+      const rows = findTemplate(conn, ref);
+      const t = rows.at(-1);
+      if (t.status !== "draft") throw new Error("承認できるのは下書きの版だけです（今：" + TEMPLATE_STATUS_LABELS[t.status] + "）");
+      // 下書きを作った後に生成処理や生成条件が変わっていたら承認しない（確認一覧で見た内容と違うため）。
+      if (templates.fingerprint(t.family) !== t.generator_fingerprint) throw new Error("下書きを作った後に生成処理が変わりました。template-revise で新しい版を作ってください");
+      if (templates.specFingerprint(t.spec) !== t.spec_fingerprint) throw new Error("下書きを作った後に生成条件が変わりました。template-revise で新しい版を作ってください");
+      checkSource(conn, t.family, t.source_problem_id);
+      const e = evaluateFamily(conn, t.family, JSON.parse(t.spec));
+      if (e.counts.failed) throw new Error(`検証で不合格の問題が${e.counts.failed}問あるため承認できません`);
+      if (!e.counts.available) throw new Error("作れる問題がありません");
+      const at = now();
+      for (const old of rows.filter(r => r.status === "approved")) {
+        conn.prepare("UPDATE problem_templates SET status = 'retired', retired_at = ? WHERE id = ? AND version = ?").run(at, old.id, old.version);
+        addTemplateReview(conn, old, "approved", "retired", `版${t.version}の承認により使用終了`, null, at);
+      }
+      // 承認のときの検証処理・品質確認ルールで全組み合わせを検証し直したので、その指紋を記録する。
+      const checker = checkerFingerprint(), rule = ruleFingerprint();
+      conn.prepare(`UPDATE problem_templates SET status = 'approved', approved_by = ?, approved_at = ?, candidates = ?, checker_version = ?, checker_fingerprint = ?,
+        rule_version = ?, rule_fingerprint = ? WHERE id = ? AND version = ?`)
+        .run(actorName(), at, e.counts.available, templateCheck.CHECKER_VERSION, checker, quality.RULE_VERSION, rule, t.id, t.version);
+      addTemplateReview(conn, { ...t, checker_version: templateCheck.CHECKER_VERSION, checker_fingerprint: checker, rule_fingerprint: rule }, "draft", "approved", note || "承認", e.counts, at);
+      return { id: t.id, version: t.version, status: TEMPLATE_STATUS_LABELS.approved, counts: e.counts, migrationBackup };
+    });
+  } finally { conn.close(); }
+}
+
+// 使用終了：最新の版（下書きか承認済み）を使わないようにする。
+function retireTemplate(ref, reason) {
+  if (!text(reason)) throw new Error("理由を入力してください");
+  const { conn, migrationBackup } = templateDb();
+  try {
+    return tx(conn, () => {
+      const rows = findTemplate(conn, ref).filter(r => r.status !== "retired");
+      if (!rows.length) throw new Error("使用中の版がありません");
+      const at = now();
+      for (const t of rows) {
+        conn.prepare("UPDATE problem_templates SET status = 'retired', retired_at = ? WHERE id = ? AND version = ?").run(at, t.id, t.version);
+        addTemplateReview(conn, t, t.status, "retired", reason, null, at);
+      }
+      return { id: rows[0].id, retiredVersions: rows.map(r => r.version), migrationBackup };
+    });
+  } finally { conn.close(); }
+}
+
+// 一覧と詳細（読むだけ。版4のDBなら空）。
+function templateList() {
+  const conn = readOnlyDb();
+  try {
+    if (!hasTemplates(conn)) return { schemaVersion: versionOf(conn), templates: [], note: "テンプレートはまだ作られていません（DBは版4）" };
+    return { schemaVersion: versionOf(conn), templates: conn.prepare("SELECT * FROM problem_templates WHERE household = ? ORDER BY id, version").all(household())
+      .map(t => ({ id: t.id, version: t.version, family: t.family, category: t.category, status: TEMPLATE_STATUS_LABELS[t.status],
+        ...templateUsable(t), source: t.source_problem_id, candidates: t.candidates, approvedAt: t.approved_at })) };
+  } finally { conn.close(); }
+}
+function templateShow(ref) {
+  const conn = readOnlyDb();
+  try {
+    if (!hasTemplates(conn)) throw new Error("テンプレートはまだ作られていません（DBは版4）");
+    const rows = findTemplate(conn, ref);
+    return rows.map(t => ({ ...t, spec: JSON.parse(t.spec), statusLabel: TEMPLATE_STATUS_LABELS[t.status], ...templateUsable(t),
+      currentFingerprints: { ...currentFingerprints(t.family), spec: templates.specFingerprint(t.spec) },
+      reviews: conn.prepare("SELECT from_status, to_status, generator_fingerprint, spec_fingerprint, checker_version, checker_fingerprint, rule_fingerprint, checked, passed, failed, reason, actor, at FROM template_reviews WHERE template_id = ? AND template_version = ? ORDER BY id").all(t.id, t.version) }));
+  } finally { conn.close(); }
+}
+
+// 承認用の確認一覧（Markdown）。DBには書き込まない。種類（A〜L）・テンプレートID・all で指定する。
+function templatePreview(ref = "all", dest) {
+  const conn = readOnlyDb();
+  try {
+    const families = ref === "all" ? Object.keys(templates.FAMILIES) : [/^[A-L]$/.test(ref) ? ref : (hasTemplates(conn) ? findTemplate(conn, ref).at(-1).family : null)];
+    if (!families[0]) throw new Error("種類（A〜L）・テンプレートID・all のどれかで指定してください");
+    const lines = [`# テンプレート確認一覧（数字変更による自動出題・フェーズ2-3a）`, "",
+      `作成：${new Date().toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}　検証処理：${templateCheck.CHECKER_VERSION}　品質確認ルール：${quality.RULE_VERSION}`, "",
+      "この一覧はプログラムで作りました（AIは使っていません）。承認はテンプレートごとに `node problem-bank-cli.js template-approve <ID>` で行います。", ""];
+    const summary = [];
+    for (const family of families) {
+      const e = evaluateFamily(conn, family);
+      const tRow = hasTemplates(conn) ? templateRows(conn, templateId(family)).at(-1) : null;
+      summary.push(e);
+      lines.push(`## ${family}. ${e.f.title}（${e.f.category}）`, "");
+      lines.push(`- テンプレートID：${templateId(family)}${tRow ? `（版${tRow.version}・${TEMPLATE_STATUS_LABELS[tRow.status]}）` : "（未作成）"}`);
+      lines.push(`- 元の問題：${e.f.source}${e.source ? `「${JSON.parse(e.source.body).problem}」` : "（このDBにない）"}`);
+      if (e.f.related.length) lines.push(`- 同じ計算をしている承認済みの問題：${e.f.related.join("、")}`);
+      lines.push(`- 形式：${e.f.format === "choice" ? "三択" : "文字で答える"}／答えの種類：${{ area: "面積（m²）", length: "長さ（m）", count: "個数（数だけ）", choice: "選択肢" }[e.f.answerKind]}`);
+      lines.push(`- 数字の範囲：${JSON.stringify(e.spec.ranges)}（共通の上限：辺は2〜12m・面積は100m²以下・割り算は九九の範囲）／1回の出題で最大${e.spec.maxPerSet}問`);
+      const fp = currentFingerprints(family);
+      lines.push(`- 指紋：生成処理（版${e.f.version}）${fp.generator}・生成条件 ${templates.specFingerprint(e.spec)}・検証処理 ${fp.checker}・品質確認ルール ${fp.rule}`);
+      if (e.f.format === "choice") {
+        // 正解の位置（1〜3番目）と正解の種類の内訳（出題できる問題について）。偏りがないかを確かめるため。
+        const ok = e.rows.filter(r => r.v.ok && !r.sameText && !r.sameCalc);
+        const pos = [0, 1, 2].map(i => ok.filter(r => r.g.body.choices.indexOf(r.g.body.answer) === i).length);
+        const kinds = {};
+        for (const r of ok) { const k = family === "H" ? r.g.body.answer : family === "I" ? (r.g.body.answer.includes("正方形") ? "正方形" : "長方形") : null; if (k) kinds[k] = (kinds[k] || 0) + 1; }
+        lines.push(`- 正解の位置：1番目 ${pos[0]}・2番目 ${pos[1]}・3番目 ${pos[2]}${Object.keys(kinds).length ? "／正解の種類：" + Object.entries(kinds).map(([k, n]) => k + " " + n).join("・") : ""}`);
+      }
+      const c = e.counts;
+      lines.push(`- 数字の組：${c.combinations}組 → 順番の入れ替えを除いて${c.unique}問 → 既存の問題と同じ文 ${c.sameTextAsExisting}問・同じ計算 ${c.sameCalcAsExisting}問を除いて **${c.available}問**`);
+      lines.push(`- 検証：${c.validated}組すべてを検証し、合格 ${c.passed}・不合格 ${c.failed}`, "");
+      const usable = e.rows.filter(r => r.v.ok);
+      const size = r => Object.values(r.c.params).reduce((a, b) => a + b, 0);
+      const bySize = [...usable].sort((a, b) => size(a) - size(b) || a.c.key.localeCompare(b.c.key));
+      const picks = [["最小", bySize[0]], ["代表", bySize[Math.floor(bySize.length / 2)]], ["最大", bySize.at(-1)]].filter(([, r]) => r);
+      for (const [label, r] of picks) {
+        const b = r.g.body;
+        lines.push(`### ${label}の例（${JSON.stringify(r.c.params)}）`, "", `- 問題：${b.problem}`);
+        if (b.choices.length) lines.push(`- 選択肢：${b.choices.join(" ／ ")}`);
+        lines.push(`- 正解：${b.answer}${b.acceptedAnswers.length ? `（別解：${b.acceptedAnswers.join("、")}）` : ""}`, `- 解説：${b.explanation}`);
+        if (b.diagram) lines.push(`- 図：${b.diagram.description}（長方形 ${Math.max(...b.diagram.lines.map(l => l.x2)) - Math.min(...b.diagram.lines.map(l => l.x1))}×${Math.max(...b.diagram.lines.map(l => l.y2)) - Math.min(...b.diagram.lines.map(l => l.y1))}）`);
+        lines.push(`- 検証：${r.v.items.map(i => `${i.ok ? "○" : "×"}${i.item}`).join(" ")}`);
+        lines.push("");
+      }
+      if (e.failures.length) { lines.push("### 不合格", ""); for (const x of e.failures) lines.push(`- ${JSON.stringify(x.params || {})}：${x.items.map(i => i.note).join("・")}`); lines.push(""); }
+      lines.push("<details><summary>作れる問題の一覧</summary>", "", "| 数字 | 問題 | 正解 | 除外 |", "|---|---|---|---|");
+      // 表の区切り「|」と重ならないように、セルの中の「|」はエスケープする（H・I の数字の組など）。
+      const cell = v => String(v).replace(/\|/g, "\\|");
+      for (const r of e.rows) lines.push(`| ${cell(r.c.key)} | ${cell(r.g.body.problem)}${r.g.body.choices.length ? cell("（" + r.g.body.choices.join("／") + "）") : ""} | ${cell(r.g.body.answer)} | ${!r.v.ok ? "検証不合格" : r.sameText ? "既存と同じ文" : r.sameCalc ? "既存と同じ計算（" + r.sameCalc.join("、") + "）" : ""} |`);
+      lines.push("", "</details>", "");
+    }
+    if (ref === "all") {
+      lines.push("## テンプレートにしない問題（基本知識）", "");
+      for (const x of templates.NOT_TEMPLATED) lines.push(`- ${x.id}：${x.reason}`);
+      lines.push("", "## 合計", "", "| 種類 | 学習内容 | 組 | 重複除外 | 既存と同じ文 | 既存と同じ計算 | 出題できる数 | 不合格 |", "|---|---|---|---|---|---|---|---|");
+      for (const e of summary) lines.push(`| ${e.family} | ${e.f.category} | ${e.counts.combinations} | ${e.counts.unique} | ${e.counts.sameTextAsExisting} | ${e.counts.sameCalcAsExisting} | ${e.counts.available} | ${e.counts.failed} |`);
+      const t = k => summary.reduce((n, e) => n + e.counts[k], 0);
+      lines.push(`| 合計 | | ${t("combinations")} | ${t("unique")} | ${t("sameTextAsExisting")} | ${t("sameCalcAsExisting")} | ${t("available")} | ${t("failed")} |`, "");
+    }
+    const file = dest || path.join(path.dirname(dbPath()), "review", `テンプレート確認一覧-${ref}-${stamp()}.md`);
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, lines.join("\n"), { mode: 0o600 });
+    return { file, families: summary.map(e => ({ family: e.family, ...e.counts })) };
+  } finally { conn.close(); }
+}
+
+// 生成可能数（読むだけ）。
+function templateCountReport() {
+  const conn = readOnlyDb();
+  try { return templateCounts(conn); } finally { conn.close(); }
+}
+
+// 種類の一覧（プログラムに書いた12種類。DBは使わない）。
+function templateFamilies() {
+  return Object.entries(templates.FAMILIES).map(([family, f]) => ({ family, title: f.title, category: f.category, format: f.format, answerKind: f.answerKind,
+    source: f.source, related: f.related, ranges: f.defaults, version: f.version, fingerprint: templates.fingerprint(family) }));
+}
+
+module.exports = { SCHEMA_VERSION, APP_SCHEMA_VERSION, cleanUnitName, shareCheck, personalInfo, open, close, getDb, recordGeneration, recordGenerationLater,
   recordAiCost, importUsage, costs, status, backup, restore, dbPath,
   findReusable, recordDelivery, recordDeliveryLater, deliverySummary,
-  QUALITY_LABELS, checkProblems, approve, changeStatus, setGrade, editProblem, reclassify, reviewList, history, qualitySummary };
+  QUALITY_LABELS, checkProblems, approve, changeStatus, setGrade, editProblem, reclassify, reviewList, history, qualitySummary,
+  TEMPLATE_STATUS_LABELS, templateFamilies, templateCountReport, templatePreview, createTemplate, reviseTemplate, approveTemplate, retireTemplate,
+  templateList, templateShow, templateUsable, validateTemplateProblem, templateDb };

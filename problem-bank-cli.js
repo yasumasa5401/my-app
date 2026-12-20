@@ -18,6 +18,18 @@
 //   node problem-bank-cli.js edit <問題ID> <項目> <内容> <理由>  修正（項目：problem・answer・explanation・choices・acceptedAnswers。複数は「|」で区切る）
 //   node problem-bank-cli.js reclassify <問題ID> <単元名> <理由>  単元を付け替える
 //   名前の代わりに記録する確認者は、環境変数 PROBLEM_BANK_ACTOR（既定：operator）。
+// 数字変更による自動出題のテンプレート（フェーズ2-3a）。AIは使わない。<種類> は A〜L、<テンプレートID> は tpl_A など（種類の文字でも可）。
+//   読むだけ（DBを変えない・移行しない）：
+//   node problem-bank-cli.js template-families              12種類の一覧（範囲・元の問題・生成処理の指紋）
+//   node problem-bank-cli.js template-count                 生成可能数（重複・既存の問題と同じものを除いた数、検証の合格・不合格）
+//   node problem-bank-cli.js template-preview <種類|ID|all>  承認用の確認一覧（Markdown）を .minna-private/review に作る
+//   node problem-bank-cli.js template-list                  作ったテンプレートの一覧と、使えるかどうか
+//   node problem-bank-cli.js template-show <ID>             版ごとの内容と承認の履歴
+//   DBに書き込む（初めて使うとDBを版5に移行する。移行の前に自動でバックアップを作る）：
+//   node problem-bank-cli.js template-create <種類> [元の問題ID] [メモ]  下書きを作る（元の問題は承認済み・学年確認済みで、同じ数字にすると同じ問題になること）
+//   node problem-bank-cli.js template-approve <ID> [メモ]   人が確認して承認する（作れる問題をすべて検証し直し、不合格が1つでもあれば承認しない）
+//   node problem-bank-cli.js template-retire <ID> <理由>    使用終了にする
+//   node problem-bank-cli.js template-revise <ID> [理由]    新しい版を下書きで作る（生成処理を変えたら、この後に再承認が必要）
 require("dotenv").config();
 const bank = require("./problem-bank");
 
@@ -58,10 +70,30 @@ try {
     print(bank.editProblem(arg, rest[0], rest[1], rest[2]));
   } else if (command === "reclassify" && arg && rest[0]) {
     print(bank.reclassify(arg, rest[0], rest[1]));
+  } else if (command === "template-families") {
+    print(bank.templateFamilies());
+  } else if (command === "template-count") {
+    print(bank.templateCountReport());
+  } else if (command === "template-preview") {
+    print(bank.templatePreview(arg || "all"));
+  } else if (command === "template-list") {
+    print(bank.templateList());
+  } else if (command === "template-show" && arg) {
+    print(bank.templateShow(arg));
+  } else if (command === "template-create" && arg) {
+    print(bank.createTemplate(arg, rest[0], rest[1]));
+  } else if (command === "template-approve" && arg) {
+    print(bank.approveTemplate(arg, rest[0]));
+  } else if (command === "template-retire" && arg) {
+    print(bank.retireTemplate(arg, rest[0]));
+  } else if (command === "template-revise" && arg) {
+    print(bank.reviseTemplate(arg, rest[0]));
   } else {
     console.log("使い方: node problem-bank-cli.js status | costs | import-usage <ファイル> [メモ] | sample [件数] | backup [保存先] | restore <ファイル>\n" +
       "  品質確認: review [状態] | show <ID> | check <ID|all> | set-grade <ID> <学年> [理由] | approve <ID> [メモ] | needs-fix <ID> <理由> | retire <ID> <理由>\n" +
-      "            reopen <ID> [理由] | edit <ID> <項目> <内容> <理由> | reclassify <ID> <単元名> <理由>");
+      "            reopen <ID> [理由] | edit <ID> <項目> <内容> <理由> | reclassify <ID> <単元名> <理由>\n" +
+      "  テンプレート: template-families | template-count | template-preview <種類|ID|all> | template-list | template-show <ID>\n" +
+      "              template-create <種類> [元の問題ID] [メモ] | template-approve <ID> [メモ] | template-retire <ID> <理由> | template-revise <ID> [理由]");
     process.exitCode = 1;
   }
 } catch (error) {
